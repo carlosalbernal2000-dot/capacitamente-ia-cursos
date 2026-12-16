@@ -799,15 +799,13 @@ class Cap_IA_Students_Directory {
 		);
 		$fake_stu  = absint( get_post_meta( $course_id, '_lp_students', true ) );
 		$real_cnt  = count( $res['items'] );
-		$export    = wp_nonce_url(
-			add_query_arg(
-				array(
-					'action'    => 'cap_ia_export_students_csv',
-					'course_id' => $course_id,
-				),
-				admin_url( 'admin-post.php' )
+		$export    = add_query_arg(
+			array(
+				'action'    => 'cap_ia_export_students_csv',
+				'course_id' => $course_id,
+				'_wpnonce'  => wp_create_nonce( 'cap_ia_export_students_csv' ),
 			),
-			'cap_ia_export_students_csv'
+			admin_url( 'admin-post.php' )
 		);
 
 		wp_send_json_success(

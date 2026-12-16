@@ -587,9 +587,12 @@ class Cap_IA_Admin_Page {
 				'sort'      => 'recent',
 			)
 		);
-		$export_base  = wp_nonce_url(
-			admin_url( 'admin-post.php?action=cap_ia_export_students_csv' ),
-			'cap_ia_export_students_csv'
+		$export_base  = add_query_arg(
+			array(
+				'action'   => 'cap_ia_export_students_csv',
+				'_wpnonce' => wp_create_nonce( 'cap_ia_export_students_csv' ),
+			),
+			admin_url( 'admin-post.php' )
 		);
 		$initial_data = array(
 			'mode'        => 'enrollments',
