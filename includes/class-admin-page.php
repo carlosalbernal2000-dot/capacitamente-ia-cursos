@@ -334,6 +334,148 @@ class Cap_IA_Admin_Page {
 					<textarea id="cap-notas" name="notas_extra" rows="2" placeholder="Ej. Incluir casos prácticos de Ecuador, enfoque práctico sin tecnicismos excesivos, herramientas gratuitas..."></textarea>
 				</div>
 
+				<!-- Subpanel: Vigencia del Curso y Portada IA -->
+				<div class="cap-cb-subpanel">
+					<div class="cap-cb-subpanel-head">
+						<span class="dashicons dashicons-calendar-alt"></span>
+						<strong>Vigencia del Curso y Portada con IA</strong>
+						<small>Opcional: define fechas de disponibilidad y estilo visual de la portada</small>
+					</div>
+					<div class="cap-cb-grid cap-cb-grid-3">
+						<div class="cap-cb-field">
+							<label for="cap-fecha-inicio">Activo desde (opcional)</label>
+							<input type="date" id="cap-fecha-inicio" name="fecha_inicio">
+						</div>
+						<div class="cap-cb-field">
+							<label for="cap-fecha-fin">Activo hasta (opcional)</label>
+							<input type="date" id="cap-fecha-fin" name="fecha_fin">
+						</div>
+						<div class="cap-cb-field">
+							<label for="cap-cover-style">Estilo de portada IA</label>
+							<select id="cap-cover-style" name="cover_style">
+								<?php foreach ( Cap_IA_Cover_Generator::get_styles() as $st_key => $st_meta ) : ?>
+									<option value="<?php echo esc_attr( $st_key ); ?>"><?php echo esc_html( $st_meta['label'] ); ?></option>
+								<?php endforeach; ?>
+							</select>
+						</div>
+					</div>
+					<label class="cap-cb-check-label" style="margin-top:4px;">
+						<input type="checkbox" id="cap-auto-cover" name="auto_cover" value="1" checked>
+						<span>Generar automáticamente una portada referente al curso con IA (luego podrás cambiarla manualmente o generar alternativas)</span>
+					</label>
+				</div>
+
+				<!-- Subpanel: Configuración Avanzada de Evaluaciones y Tipos de Preguntas -->
+				<div class="cap-cb-subpanel" id="cap-quiz-config-panel">
+					<div class="cap-cb-subpanel-head">
+						<span class="dashicons dashicons-editor-help"></span>
+						<strong>Configuración de Evaluaciones, Tiempo y Tipos de Preguntas</strong>
+						<small>100% compatible con LearnPress 4.5</small>
+					</div>
+
+					<div class="cap-cb-grid cap-cb-grid-3">
+						<div class="cap-cb-field">
+							<label for="cap-quiz-tiempo">Límite de tiempo por prueba</label>
+							<div class="cap-cb-inline-pair">
+								<input type="number" id="cap-quiz-tiempo" name="quiz_tiempo_min" min="5" max="180" value="20">
+								<span class="cap-cb-unit-tag">min</span>
+							</div>
+							<label class="cap-cb-check-label cap-cb-check-sm">
+								<input type="checkbox" id="cap-quiz-sin-limite" name="quiz_sin_limite" value="1">
+								<span>Sin límite de tiempo</span>
+							</label>
+						</div>
+
+						<div class="cap-cb-field">
+							<label for="cap-quiz-num-preg">Preguntas por evaluación</label>
+							<select id="cap-quiz-num-preg" name="quiz_num_preguntas">
+								<option value="2">2 preguntas</option>
+								<option value="3" selected>3 preguntas (Recomendado)</option>
+								<option value="4">4 preguntas</option>
+								<option value="5">5 preguntas</option>
+								<option value="6">6 preguntas</option>
+							</select>
+						</div>
+
+						<div class="cap-cb-field">
+							<label for="cap-quiz-puntaje">Puntaje por pregunta</label>
+							<select id="cap-quiz-puntaje" name="quiz_puntaje_pregunta">
+								<option value="1" selected>1 punto</option>
+								<option value="2">2 puntos</option>
+								<option value="5">5 puntos</option>
+								<option value="10">10 puntos</option>
+							</select>
+						</div>
+
+						<div class="cap-cb-field">
+							<label for="cap-quiz-nota">Nota mínima por prueba (%)</label>
+							<input type="number" id="cap-quiz-nota" name="quiz_nota_min" min="50" max="100" value="70">
+						</div>
+
+						<div class="cap-cb-field">
+							<label for="cap-curso-nota">Nota mínima del curso (%)</label>
+							<input type="number" id="cap-curso-nota" name="curso_nota_min" min="50" max="100" value="80">
+						</div>
+
+						<div class="cap-cb-field">
+							<label for="cap-curso-eval">Criterio de aprobación</label>
+							<select id="cap-curso-eval" name="curso_evaluacion">
+								<option value="evaluate_quiz" selected>Promedio de evaluaciones (Recomendado)</option>
+								<option value="evaluate_lesson">Lecciones completadas</option>
+								<option value="evaluate_final_quiz">Evaluación final</option>
+							</select>
+						</div>
+					</div>
+
+					<div class="cap-cb-field" style="margin-top:10px;margin-bottom:0;">
+						<label>Tipos de preguntas a incluir en las evaluaciones (elige uno o varios)</label>
+						<div class="cap-qtype-grid" id="cap-quiz-types-grid">
+							<label class="cap-qtype-card">
+								<input type="checkbox" name="quiz_tipo_item" value="single_choice" checked>
+								<span class="cap-qtype-body">
+									<strong>Opción múltiple</strong>
+									<small>1 respuesta correcta</small>
+								</span>
+							</label>
+							<label class="cap-qtype-card">
+								<input type="checkbox" name="quiz_tipo_item" value="true_or_false" checked>
+								<span class="cap-qtype-body">
+									<strong>Verdadero / Falso</strong>
+									<small>Afirmaciones clave</small>
+								</span>
+							</label>
+							<label class="cap-qtype-card">
+								<input type="checkbox" name="quiz_tipo_item" value="multi_choice">
+								<span class="cap-qtype-body">
+									<strong>Selección múltiple</strong>
+									<small>Varias respuestas correctas</small>
+								</span>
+							</label>
+							<label class="cap-qtype-card">
+								<input type="checkbox" name="quiz_tipo_item" value="fill_in_blanks">
+								<span class="cap-qtype-body">
+									<strong>Completar párrafos</strong>
+									<small>Escribir palabras en espacios</small>
+								</span>
+							</label>
+							<label class="cap-qtype-card">
+								<input type="checkbox" name="quiz_tipo_item" value="sorting_choice">
+								<span class="cap-qtype-body">
+									<strong>Arrastrar y ordenar</strong>
+									<small>Secuencia lógica (Sorting)</small>
+								</span>
+							</label>
+							<label class="cap-qtype-card">
+								<input type="checkbox" name="quiz_tipo_item" value="matching_blanks">
+								<span class="cap-qtype-body">
+									<strong>Relacionar conceptos</strong>
+									<small>Emparejar con banco de términos</small>
+								</span>
+							</label>
+						</div>
+					</div>
+				</div>
+
 				<div class="cap-cb-form-footer">
 					<button type="submit" class="cap-cb-btn cap-cb-btn-primary" id="cap-btn-generate" <?php disabled( ! $has_api_key ); ?>>
 						<span class="dashicons dashicons-superhero-alt"></span>

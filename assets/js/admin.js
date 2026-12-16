@@ -143,6 +143,12 @@
 		var state = {
 			params: {},
 			proposal: null,
+			covers: [],
+			selectedCoverId: 0,
+			coverLoading: false,
+			coverStatusMsg: '',
+			coverStyle: 'modern_illustration',
+			coverHint: '',
 			timerId: null,
 			startTs: null,
 			metrics: {
@@ -152,6 +158,24 @@
 				model: ''
 			}
 		};
+
+		// Toggle quiz settings panel & unlimited time input
+		var incluirQuizCb = document.getElementById('cap-incluir-quiz');
+		var quizConfigPanel = document.getElementById('cap-quiz-config-panel');
+		var quizSinLimiteCb = document.getElementById('cap-quiz-sin-limite');
+		var quizTiempoInput = document.getElementById('cap-quiz-tiempo');
+
+		function syncQuizPanelControls() {
+			if (quizConfigPanel && incluirQuizCb) {
+				quizConfigPanel.hidden = !incluirQuizCb.checked;
+			}
+			if (quizTiempoInput && quizSinLimiteCb) {
+				quizTiempoInput.disabled = quizSinLimiteCb.checked;
+			}
+		}
+		if (incluirQuizCb) incluirQuizCb.addEventListener('change', syncQuizPanelControls);
+		if (quizSinLimiteCb) quizSinLimiteCb.addEventListener('change', syncQuizPanelControls);
+		syncQuizPanelControls();
 
 		function showFeedback(type, htmlMsg) {
 			globalFeedback.hidden = false;
@@ -198,6 +222,22 @@
 				return;
 			}
 
+			var selectedQuizTypes = [];
+			document.querySelectorAll('#cap-quiz-types-grid input[name="quiz_tipo_item"]:checked').forEach(function (cb) {
+				selectedQuizTypes.push(cb.value);
+			});
+			if (!selectedQuizTypes.length) {
+				selectedQuizTypes = ['single_choice'];
+			}
+
+			var coverStyleEl = document.getElementById('cap-cover-style');
+			var autoCoverEl = document.getElementById('cap-auto-cover');
+			state.coverStyle = coverStyleEl ? coverStyleEl.value : 'modern_illustration';
+			state.covers = [];
+			state.selectedCoverId = 0;
+			state.coverLoading = false;
+			state.coverStatusMsg = '';
+
 			state.params = {
 				tema: tema,
 				category_id: parseInt(document.getElementById('cap-categoria').value, 10) || 0,
@@ -208,7 +248,19 @@
 				num_unidades: parseInt(document.getElementById('cap-unidades').value, 10) || 3,
 				lecciones_por_unidad: parseInt(document.getElementById('cap-lecciones').value, 10) || 2,
 				incluir_evaluacion: document.getElementById('cap-incluir-quiz').checked ? 1 : 0,
-				notas_extra: document.getElementById('cap-notas').value.trim()
+				notas_extra: document.getElementById('cap-notas').value.trim(),
+				fecha_inicio: (document.getElementById('cap-fecha-inicio') || {}).value || '',
+				fecha_fin: (document.getElementById('cap-fecha-fin') || {}).value || '',
+				quiz_sin_limite: (quizSinLimiteCb && quizSinLimiteCb.checked) ? 1 : 0,
+				quiz_tiempo_min: parseInt((quizTiempoInput || {}).value, 10) || 20,
+				quiz_num_preguntas: parseInt((document.getElementById('cap-quiz-num-preg') || {}).value, 10) || 3,
+				quiz_puntaje_pregunta: parseInt((document.getElementById('cap-quiz-puntaje') || {}).value, 10) || 1,
+				quiz_nota_min: parseInt((document.getElementById('cap-quiz-nota') || {}).value, 10) || 70,
+				curso_nota_min: parseInt((document.getElementById('cap-curso-nota') || {}).value, 10) || 80,
+				curso_evaluacion: (document.getElementById('cap-curso-eval') || {}).value || 'evaluate_quiz',
+				quiz_tipos: selectedQuizTypes.join(','),
+				auto_cover: (autoCoverEl && autoCoverEl.checked) ? 1 : 0,
+				cover_attachment_id: 0
 			};
 
 			startTimer();
@@ -256,6 +308,10 @@
 					reviewWorkspace.hidden = false;
 					reviewWorkspace.scrollIntoView({ behavior: 'smooth', block: 'start' });
 					generateStatus.textContent = 'Propuesta generada. Revisa, edita y aprueba cada bloque antes de guardar como borrador.';
+
+					if (state.params.auto_cover) {
+						generateCoverOptions([state.coverStyle], 1);
+					}
 				})
 				.catch(function (err) {
 					showFeedback('error', '<strong>Error de red:</strong> ' + escapeHtml(err && err.message ? err.message : 'Tiempo de espera agotado.'));
@@ -277,6 +333,167 @@
 			if (st === 'approved') return '<span class="cap-cb-count-pill is-approved">Aprobado</span>';
 			if (st === 'rejected') return '<span class="cap-cb-count-pill is-rejected">Rechazado</span>';
 			return '<span class="cap-cb-count-pill is-pending">Pendiente de revisión</span>';
+		}
+
+		function getSelectedCover() {
+			for (var i = 0; i < state.covers.length; i++) {
+				if (state.covers[i].attachment_id === state.selectedCoverId) return state.covers[i];
+			}
+			return state.covers.length ? state.covers[0] : null;
+		}
+
+		function renderCoverStudioHtml() {
+			var selected = getSelectedCover();
+			var previewHtml = selected
+				? '<img src="' + escapeHtml(selected.url) + '" alt="Portada del curso">'
+				: '<div class="cap-cover-preview-empty"><span class="dashicons dashicons-format-image"></span>Sin portada seleccionada aún</div>';
+			var loadingOverlay = state.coverLoading
+				? '<div class="cap-cover-loading-overlay"><span class="dashicons dashicons-update" style="animation:cap-cat-spin 1s linear infinite;"></span><span>' + escapeHtml(state.coverStatusMsg || 'Generando portada con IA...') + '</span></div>'
+				: '';
+
+			var galleryHtml = '';
+			if (state.covers.length > 0) {
+				galleryHtml = '<div class="cap-cover-gallery">' +
+					state.covers.map(function (c) {
+						var isSel = c.attachment_id === state.selectedCoverId;
+						return '<button type="button" class="cap-cover-thumb-btn' + (isSel ? ' is-selected' : '') + '" data-action="select-cover" data-cover-id="' + escapeHtml(c.attachment_id) + '" title="Elegir esta portada">' +
+							'<img src="' + escapeHtml(c.url) + '" alt="' + escapeHtml(c.style_label || 'Portada') + '">' +
+							'<span class="cap-cover-thumb-tag">' + (isSel ? '✓ ' : '') + escapeHtml(c.style_label || 'Portada') + '</span>' +
+						'</button>';
+					}).join('') +
+				'</div>';
+			}
+
+			var styleOptions = [
+				['modern_illustration', 'Ilustración moderna'],
+				['3d_render', 'Arte 3D educativo'],
+				['realistic_photo', 'Fotografía editorial'],
+				['minimal_corporate', 'Minimalista institucional']
+			].map(function (pair) {
+				return '<option value="' + pair[0] + '"' + (state.coverStyle === pair[0] ? ' selected' : '') + '>' + pair[1] + '</option>';
+			}).join('');
+
+			return '' +
+				'<div class="cap-cover-studio" id="cap-cover-studio">' +
+					'<div class="cap-cover-studio-top">' +
+						'<div class="cap-cover-preview-box">' + previewHtml + loadingOverlay + '</div>' +
+						'<div class="cap-cover-controls">' +
+							'<div class="cap-cover-controls-head">' +
+								'<strong>Portada del Curso (Imagen destacada)</strong>' +
+								(selected ? '<button type="button" class="cap-cb-del-link" style="border:none;background:none;cursor:pointer;" data-action="clear-cover">Quitar portada</button>' : '') +
+							'</div>' +
+							'<div class="cap-cb-grid cap-cb-grid-2" style="gap:8px;">' +
+								'<select id="cap-studio-style" style="height:36px;">' + styleOptions + '</select>' +
+								'<input type="text" id="cap-studio-hint" placeholder="Ej. robots coloridos, niños construyendo..." value="' + escapeHtml(state.coverHint || '') + '" style="height:36px;">' +
+							'</div>' +
+							'<div class="cap-cover-btn-row">' +
+								'<button type="button" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm" data-action="gen-cover-one"' + (state.coverLoading ? ' disabled' : '') + '>✨ Generar portada IA</button>' +
+								'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-action="gen-cover-three"' + (state.coverLoading ? ' disabled' : '') + '>🎨 Generar 3 alternativas</button>' +
+								'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-action="pick-cover-manual">📁 Subir / Elegir manual</button>' +
+							'</div>' +
+							'<small class="cap-cb-muted">' + (state.coverStatusMsg && !state.coverLoading ? escapeHtml(state.coverStatusMsg) : 'La imagen seleccionada se asignará automáticamente como portada destacada del curso en LearnPress.') + '</small>' +
+						'</div>' +
+					'</div>' +
+					galleryHtml +
+				'</div>';
+		}
+
+		function generateCoverOptions(stylesQueue, startVariation) {
+			if (!window.capIaAdmin || !state.proposal) return;
+			if (!Array.isArray(stylesQueue) || !stylesQueue.length) return;
+
+			state.coverLoading = true;
+			var total = stylesQueue.length;
+			var done = 0;
+			state.coverStatusMsg = total > 1 ? ('Generando alternativa 1 de ' + total + '...') : 'Generando portada con IA...';
+			renderGeneralBlock();
+
+			function runNext(idx) {
+				if (idx >= stylesQueue.length) {
+					state.coverLoading = false;
+					state.coverStatusMsg = '✓ ' + done + (done === 1 ? ' portada generada y guardada en Medios.' : ' alternativas generadas. Haz clic en tu favorita.');
+					renderGeneralBlock();
+					return;
+				}
+
+				if (total > 1) {
+					state.coverStatusMsg = 'Generando alternativa ' + (idx + 1) + ' de ' + total + '...';
+					renderGeneralBlock();
+				}
+
+				var fd = new FormData();
+				fd.append('action', 'cap_ia_generate_course_cover');
+				fd.append('nonce', window.capIaAdmin.nonce);
+				fd.append('tema', state.params.tema || '');
+				fd.append('nombre_curso', (state.proposal.general && state.proposal.general.nombre) || state.params.tema || '');
+				fd.append('publico', state.params.publico || '');
+				fd.append('estilo', stylesQueue[idx]);
+				fd.append('indicacion', state.coverHint || '');
+				fd.append('variation', String((startVariation || 1) + idx));
+
+				fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+					.then(function (r) { return r.json(); })
+					.then(function (json) {
+						if (json && json.success && json.data && json.data.attachment_id) {
+							var item = {
+								attachment_id: parseInt(json.data.attachment_id, 10),
+								url: json.data.url,
+								style_label: json.data.style_label || 'IA'
+							};
+							state.covers.push(item);
+							if (!state.selectedCoverId) {
+								state.selectedCoverId = item.attachment_id;
+								state.params.cover_attachment_id = item.attachment_id;
+							}
+							done++;
+							renderGeneralBlock();
+						} else if (total === 1) {
+							state.coverStatusMsg = (json && json.data && json.data.message) || 'No se pudo generar la portada IA.';
+						}
+					})
+					.catch(function () {
+						if (total === 1) state.coverStatusMsg = 'Error de red al generar la portada.';
+					})
+					.finally(function () {
+						runNext(idx + 1);
+					});
+			}
+
+			runNext(0);
+		}
+
+		function openManualMediaPicker() {
+			if (!window.wp || !window.wp.media) {
+				showFeedback('warning', 'La biblioteca de medios de WordPress no está disponible en esta pantalla.');
+				return;
+			}
+			var frame = window.wp.media({
+				title: 'Seleccionar o subir portada del curso',
+				button: { text: 'Usar como portada del curso' },
+				multiple: false,
+				library: { type: 'image' }
+			});
+			frame.on('select', function () {
+				var att = frame.state().get('selection').first().toJSON();
+				if (!att || !att.id) return;
+				var url = (att.sizes && att.sizes.large && att.sizes.large.url) ? att.sizes.large.url : att.url;
+				var exists = false;
+				for (var i = 0; i < state.covers.length; i++) {
+					if (state.covers[i].attachment_id === att.id) { exists = true; break; }
+				}
+				if (!exists) {
+					state.covers.unshift({
+						attachment_id: att.id,
+						url: url,
+						style_label: 'Manual'
+					});
+				}
+				state.selectedCoverId = att.id;
+				state.params.cover_attachment_id = att.id;
+				state.coverStatusMsg = '✓ Imagen manual seleccionada desde Medios.';
+				renderGeneralBlock();
+			});
+			frame.open();
 		}
 
 		function renderGeneralBlock() {
@@ -304,6 +521,7 @@
 					'<input type="text" id="cap-regen-input-general" placeholder="Ej. Haz el título más profesional y añade competencias digitales específicas...">' +
 					'<button type="button" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm" data-action="run-regen" data-block="general">Regenerar con IA</button>' +
 				'</div>' +
+				renderCoverStudioHtml() +
 				'<div class="cap-cb-field">' +
 					'<label>Nombre del curso</label>' +
 					'<input type="text" data-gfield="nombre" value="' + escapeHtml(g.nombre || '') + '">' +
@@ -371,21 +589,86 @@
 
 				var quizHtml = '';
 				if (unit.evaluacion && Array.isArray(unit.evaluacion.preguntas) && unit.evaluacion.preguntas.length > 0) {
+					var typeMetaMap = {
+						single_choice: { label: 'Opción múltiple', cls: '' },
+						true_or_false: { label: 'Verdadero / Falso', cls: 'is-tf' },
+						multi_choice: { label: 'Selección múltiple', cls: 'is-multi' },
+						fill_in_blanks: { label: 'Completar párrafo', cls: 'is-blanks' },
+						sorting_choice: { label: 'Arrastrar y ordenar', cls: 'is-sort' },
+						matching_blanks: { label: 'Relacionar conceptos', cls: 'is-match' }
+					};
+
 					var questionsHtml = unit.evaluacion.preguntas.map(function (q, qIdx) {
-						var optsHtml = (q.opciones || ['', '', '', '']).map(function (opt, oIdx) {
-							var checked = (parseInt(q.indice_correcta, 10) === oIdx) ? ' checked' : '';
-							return '<label class="cap-cb-option-row">' +
-								'<input type="radio" name="cap_q_' + uIdx + '_' + qIdx + '" value="' + oIdx + '" data-u="' + uIdx + '" data-q="' + qIdx + '" data-qcorrect="1"' + checked + '>' +
-								'<input type="text" data-u="' + uIdx + '" data-q="' + qIdx + '" data-o="' + oIdx + '" value="' + escapeHtml(opt) + '">' +
-							'</label>';
-						}).join('');
+						var qType = q.tipo || 'single_choice';
+						if (!typeMetaMap[qType]) qType = 'single_choice';
+						var meta = typeMetaMap[qType];
+						var bodyHtml = '';
+
+						if (qType === 'true_or_false') {
+							var isT = !!q.respuesta_correcta;
+							bodyHtml = '<div class="cap-cb-options-grid">' +
+								'<label class="cap-cb-option-row"><input type="radio" name="cap_tf_' + uIdx + '_' + qIdx + '" value="1" data-u="' + uIdx + '" data-q="' + qIdx + '" data-qtf="1"' + (isT ? ' checked' : '') + '><span>Verdadero</span></label>' +
+								'<label class="cap-cb-option-row"><input type="radio" name="cap_tf_' + uIdx + '_' + qIdx + '" value="0" data-u="' + uIdx + '" data-q="' + qIdx + '" data-qtf="1"' + (!isT ? ' checked' : '') + '><span>Falso</span></label>' +
+							'</div>';
+						} else if (qType === 'multi_choice') {
+							var corrArr = Array.isArray(q.indices_correctas) ? q.indices_correctas.map(function (n) { return parseInt(n, 10); }) : [0];
+							bodyHtml = '<div class="cap-cb-options-grid">' +
+								(q.opciones || ['', '', '', '']).map(function (opt, oIdx) {
+									var chk = corrArr.indexOf(oIdx) !== -1 ? ' checked' : '';
+									return '<label class="cap-cb-option-row">' +
+										'<input type="checkbox" value="' + oIdx + '" data-u="' + uIdx + '" data-q="' + qIdx + '" data-qmulti="1"' + chk + '>' +
+										'<input type="text" data-u="' + uIdx + '" data-q="' + qIdx + '" data-o="' + oIdx + '" value="' + escapeHtml(opt) + '">' +
+									'</label>';
+								}).join('') +
+							'</div>';
+						} else if (qType === 'fill_in_blanks') {
+							var bancoStr = Array.isArray(q.banco_palabras) ? q.banco_palabras.join(', ') : '';
+							bodyHtml = '<div class="cap-cb-field">' +
+								'<label>Texto con espacios en blanco (usa <code>{{palabra}}</code> para cada espacio)</label>' +
+								'<textarea rows="2" data-u="' + uIdx + '" data-q="' + qIdx + '" data-qfield="texto_con_espacios">' + escapeHtml(q.texto_con_espacios || '') + '</textarea>' +
+							'</div>' +
+							'<div class="cap-cb-field">' +
+								'<label>Banco de palabras sugeridas (separadas por coma)</label>' +
+								'<input type="text" data-u="' + uIdx + '" data-q="' + qIdx + '" data-qbank="1" value="' + escapeHtml(bancoStr) + '">' +
+							'</div>';
+						} else if (qType === 'sorting_choice') {
+							var pasos = Array.isArray(q.pasos_ordenados) ? q.pasos_ordenados : (q.opciones || ['', '', '', '']);
+							bodyHtml = '<div class="cap-cb-field"><label>Orden correcto (el estudiante deberá arrastrarlos para ordenarlos así)</label>' +
+								pasos.map(function (pTxt, sIdx) {
+									return '<div class="cap-sort-row"><span class="cap-sort-num">' + (sIdx + 1) + '</span>' +
+										'<input type="text" data-u="' + uIdx + '" data-q="' + qIdx + '" data-sortidx="' + sIdx + '" value="' + escapeHtml(pTxt) + '">' +
+									'</div>';
+								}).join('') +
+							'</div>';
+						} else if (qType === 'matching_blanks') {
+							var pares = Array.isArray(q.pares) ? q.pares : [];
+							bodyHtml = '<div class="cap-cb-field"><label>Pares a relacionar (Concepto → Término correcto)</label>' +
+								pares.map(function (par, mIdx) {
+									return '<div class="cap-match-row">' +
+										'<input type="text" data-u="' + uIdx + '" data-q="' + qIdx + '" data-matchidx="' + mIdx + '" data-matchside="concepto" value="' + escapeHtml((par && par.concepto) || '') + '" placeholder="Concepto">' +
+										'<span style="color:#6366f1;font-weight:700;">→</span>' +
+										'<input type="text" data-u="' + uIdx + '" data-q="' + qIdx + '" data-matchidx="' + mIdx + '" data-matchside="relacion" value="' + escapeHtml((par && par.relacion) || '') + '" placeholder="Respuesta">' +
+									'</div>';
+								}).join('') +
+							'</div>';
+						} else {
+							bodyHtml = '<div class="cap-cb-options-grid">' +
+								(q.opciones || ['', '', '', '']).map(function (opt, oIdx) {
+									var checked = (parseInt(q.indice_correcta, 10) === oIdx) ? ' checked' : '';
+									return '<label class="cap-cb-option-row">' +
+										'<input type="radio" name="cap_q_' + uIdx + '_' + qIdx + '" value="' + oIdx + '" data-u="' + uIdx + '" data-q="' + qIdx + '" data-qcorrect="1"' + checked + '>' +
+										'<input type="text" data-u="' + uIdx + '" data-q="' + qIdx + '" data-o="' + oIdx + '" value="' + escapeHtml(opt) + '">' +
+									'</label>';
+								}).join('') +
+							'</div>';
+						}
 
 						return '<div class="cap-cb-question-card">' +
 							'<div class="cap-cb-field">' +
-								'<label>Pregunta ' + (qIdx + 1) + ' (marca el círculo de la respuesta correcta)</label>' +
+								'<label>Pregunta ' + (qIdx + 1) + '<span class="cap-qtype-badge ' + meta.cls + '">' + escapeHtml(meta.label) + '</span></label>' +
 								'<input type="text" data-u="' + uIdx + '" data-q="' + qIdx + '" data-qfield="enunciado" value="' + escapeHtml(q.enunciado || '') + '">' +
 							'</div>' +
-							'<div class="cap-cb-options-grid">' + optsHtml + '</div>' +
+							bodyHtml +
 							'<div class="cap-cb-field" style="margin-bottom:0;">' +
 								'<label>Retroalimentación pedagógica (LearnPress)</label>' +
 								'<textarea rows="2" data-u="' + uIdx + '" data-q="' + qIdx + '" data-qfield="retroalimentacion">' + escapeHtml(q.retroalimentacion || '') + '</textarea>' +
@@ -393,8 +676,12 @@
 						'</div>';
 					}).join('');
 
+					var timeSummary = state.params.quiz_sin_limite
+						? 'Sin límite de tiempo'
+						: ((state.params.quiz_tiempo_min || 20) + ' min');
+
 					quizHtml = '<div class="cap-cb-quiz-box">' +
-						'<div class="cap-cb-subitem-title"><span>Evaluación de la Unidad (Cuestionario LearnPress)</span></div>' +
+						'<div class="cap-cb-subitem-title"><span>Evaluación de la Unidad (Cuestionario LearnPress)</span><span class="cap-cb-soft-tag">' + escapeHtml(timeSummary + ' · ' + (state.params.quiz_puntaje_pregunta || 1) + ' pt/preg · Mín. ' + (state.params.quiz_nota_min || 70) + '%') + '</span></div>' +
 						'<div class="cap-cb-grid cap-cb-grid-2">' +
 							'<div class="cap-cb-field">' +
 								'<label>Título del cuestionario</label>' +
@@ -451,6 +738,15 @@
 			var el = e.target;
 			var g = state.proposal.general;
 
+			if (el.id === 'cap-studio-style') {
+				state.coverStyle = el.value;
+				return;
+			}
+			if (el.id === 'cap-studio-hint') {
+				state.coverHint = el.value;
+				return;
+			}
+
 			if (el.dataset.gfield) {
 				g[el.dataset.gfield] = el.value;
 			} else if (el.dataset.glist) {
@@ -485,6 +781,28 @@
 						q[el.dataset.qfield] = el.value;
 					} else if (el.dataset.qcorrect) {
 						q.indice_correcta = parseInt(el.value, 10) || 0;
+					} else if (el.dataset.qtf) {
+						q.respuesta_correcta = el.value === '1';
+					} else if (el.dataset.qmulti) {
+						var idxVal = parseInt(el.value, 10);
+						var cur = Array.isArray(q.indices_correctas) ? q.indices_correctas.map(function (n) { return parseInt(n, 10); }) : [];
+						if (el.checked) {
+							if (cur.indexOf(idxVal) === -1) cur.push(idxVal);
+						} else {
+							cur = cur.filter(function (n) { return n !== idxVal; });
+						}
+						q.indices_correctas = cur;
+					} else if (el.dataset.qbank) {
+						q.banco_palabras = String(el.value || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+					} else if (el.dataset.sortidx !== undefined) {
+						var sIdx = parseInt(el.dataset.sortidx, 10);
+						if (!Array.isArray(q.pasos_ordenados)) q.pasos_ordenados = [];
+						q.pasos_ordenados[sIdx] = el.value;
+					} else if (el.dataset.matchidx !== undefined) {
+						var mIdx = parseInt(el.dataset.matchidx, 10);
+						if (!Array.isArray(q.pares)) q.pares = [];
+						if (!q.pares[mIdx]) q.pares[mIdx] = { concepto: '', relacion: '' };
+						q.pares[mIdx][el.dataset.matchside] = el.value;
 					} else if (el.dataset.o !== undefined) {
 						var oIdx = parseInt(el.dataset.o, 10);
 						if (!Array.isArray(q.opciones)) q.opciones = [];
@@ -520,6 +838,22 @@
 				if (row) row.hidden = !row.hidden;
 			} else if (action === 'run-regen') {
 				runBlockRegeneration(btn, block, uIdx);
+			} else if (action === 'select-cover') {
+				var cid = parseInt(btn.getAttribute('data-cover-id'), 10) || 0;
+				state.selectedCoverId = cid;
+				state.params.cover_attachment_id = cid;
+				renderGeneralBlock();
+			} else if (action === 'clear-cover') {
+				state.selectedCoverId = 0;
+				state.params.cover_attachment_id = 0;
+				state.coverStatusMsg = 'Portada removida.';
+				renderGeneralBlock();
+			} else if (action === 'gen-cover-one') {
+				generateCoverOptions([state.coverStyle || 'modern_illustration'], state.covers.length + 1);
+			} else if (action === 'gen-cover-three') {
+				generateCoverOptions(['modern_illustration', '3d_render', 'realistic_photo'], state.covers.length + 1);
+			} else if (action === 'pick-cover-manual') {
+				openManualMediaPicker();
 			}
 		});
 
@@ -1727,6 +2061,7 @@
 								'<span>·</span>' +
 								'<span>' + escapeHtml(c.author) + '</span>' +
 								'<span class="cap-cat-price-chip ' + (c.is_free ? 'is-free' : 'is-paid') + '">' + escapeHtml(c.price) + '</span>' +
+								(c.schedule_label ? '<span class="cap-cat-sched-pill is-' + escapeHtml(c.schedule_state || 'active') + '">' + escapeHtml(c.schedule_label) + '</span>' : '') +
 							'</div>' +
 						'</td>' +
 						'<td>' +

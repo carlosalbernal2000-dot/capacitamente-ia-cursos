@@ -30,10 +30,23 @@ class Cap_IA_Course_Generator {
 		$duracion_unit = isset( $_POST['duracion_unit'] ) ? sanitize_key( wp_unslash( $_POST['duracion_unit'] ) ) : 'hour';
 		$publico       = isset( $_POST['publico'] ) ? sanitize_text_field( wp_unslash( $_POST['publico'] ) ) : 'Público general';
 		$nivel         = isset( $_POST['nivel'] ) ? sanitize_key( wp_unslash( $_POST['nivel'] ) ) : 'beginner';
-		$num_unidades  = isset( $_POST['num_unidades'] ) ? max( 1, min( 8, absint( $_POST['num_unidades'] ) ) ) : 3;
-		$lecciones_u   = isset( $_POST['lecciones_por_unidad'] ) ? max( 1, min( 5, absint( $_POST['lecciones_por_unidad'] ) ) ) : 2;
-		$con_quiz      = ! empty( $_POST['incluir_evaluacion'] );
-		$notas_extra   = isset( $_POST['notas_extra'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notas_extra'] ) ) : '';
+		$num_unidades    = isset( $_POST['num_unidades'] ) ? max( 1, min( 8, absint( $_POST['num_unidades'] ) ) ) : 3;
+		$lecciones_u     = isset( $_POST['lecciones_por_unidad'] ) ? max( 1, min( 5, absint( $_POST['lecciones_por_unidad'] ) ) ) : 2;
+		$con_quiz        = ! empty( $_POST['incluir_evaluacion'] );
+		$quiz_num_pregs  = isset( $_POST['quiz_num_preguntas'] ) ? max( 2, min( 6, absint( $_POST['quiz_num_preguntas'] ) ) ) : 3;
+		$notas_extra     = isset( $_POST['notas_extra'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notas_extra'] ) ) : '';
+
+		$allowed_q_types = array( 'single_choice', 'true_or_false', 'multi_choice', 'fill_in_blanks', 'sorting_choice', 'matching_blanks' );
+		$raw_types       = isset( $_POST['quiz_tipos'] ) ? sanitize_text_field( wp_unslash( $_POST['quiz_tipos'] ) ) : 'single_choice';
+		$selected_types  = array_values(
+			array_intersect(
+				$allowed_q_types,
+				array_filter( array_map( 'sanitize_key', explode( ',', $raw_types ) ) )
+			)
+		);
+		if ( empty( $selected_types ) ) {
+			$selected_types = array( 'single_choice' );
+		}
 
 		if ( '' === trim( $tema ) ) {
 			wp_send_json_error( array( 'message' => 'Debes ingresar el tema del curso.' ), 400 );
@@ -63,13 +76,32 @@ class Cap_IA_Course_Generator {
 			"INSTRUCCIÓN CRÍTICA DE FORMATO: Debes responder EXCLUSIVAMENTE con un objeto JSON válido (sin texto adicional ni bloques markdown ```). " .
 			"Todo el contenido debe estar redactado en español claro, educativo, estructurado y listo para revisión por un especialista antes de publicar en LearnPress.";
 
-		$quiz_spec = $con_quiz
-			? '"evaluacion": { "titulo": "Evaluación de la Unidad X", "instrucciones": "Instrucciones breves", "preguntas": [ { "enunciado": "Pregunta clara", "opciones": ["Opción A", "Opción B", "Opción C", "Opción D"], "indice_correcta": 0, "retroalimentacion": "Explicación pedagógica clara de por qué es la respuesta correcta" } ] }'
-			: '"evaluacion": null';
+		$type_schemas = array(
+			'single_choice'   => '{"tipo":"single_choice","enunciado":"Pregunta clara de opción múltiple (1 correcta)","opciones":["Opción A","Opción B","Opción C","Opción D"],"indice_correcta":0,"retroalimentacion":"Explicación pedagógica clara"}',
+			'true_or_false'   => '{"tipo":"true_or_false","enunciado":"Afirmación clara para evaluar como Verdadero o Falso","respuesta_correcta":true,"retroalimentacion":"Por qué es verdadera o falsa"}',
+			'multi_choice'    => '{"tipo":"multi_choice","enunciado":"Pregunta de selección múltiple (marca todas las correctas)","opciones":["Opción A","Opción B","Opción C","Opción D"],"indices_correctas":[0,2],"retroalimentacion":"Explicación de las opciones correctas"}',
+			'fill_in_blanks'  => '{"tipo":"fill_in_blanks","enunciado":"Completa los espacios en blanco del siguiente párrafo","texto_con_espacios":"El componente {{sensor}} detecta el entorno y el {{motor}} ejecuta el movimiento.","banco_palabras":["sensor","motor"],"retroalimentacion":"Explicación del concepto completado"}',
+			'sorting_choice'  => '{"tipo":"sorting_choice","enunciado":"Ordena correctamente los siguientes pasos en secuencia lógica","pasos_ordenados":["Paso 1","Paso 2","Paso 3","Paso 4"],"retroalimentacion":"Por qué ese es el orden correcto"}',
+			'matching_blanks' => '{"tipo":"matching_blanks","enunciado":"Relaciona cada concepto con su definición o función correspondiente","pares":[{"concepto":"Concepto 1","relacion":"Palabra clave 1"},{"concepto":"Concepto 2","relacion":"Palabra clave 2"},{"concepto":"Concepto 3","relacion":"Palabra clave 3"}],"retroalimentacion":"Explicación de las relaciones correctas"}',
+		);
 
-		$quiz_rule = $con_quiz
-			? "Cada unidad DEBE incluir una evaluación (cuestionario) con exactamente 3 preguntas de opción múltiple (4 opciones cada una, indice_correcta entre 0 y 3, y retroalimentacion pedagógica detallada)."
-			: "Establece evaluacion en null en todas las unidades.";
+		if ( $con_quiz ) {
+			$examples_list = array();
+			foreach ( $selected_types as $t_key ) {
+				if ( isset( $type_schemas[ $t_key ] ) ) {
+					$examples_list[] = $type_schemas[ $t_key ];
+				}
+			}
+			$types_csv = implode( ', ', $selected_types );
+			$quiz_spec = '"evaluacion": { "titulo": "Evaluación de la Unidad X", "instrucciones": "Instrucciones breves", "preguntas": [ ' . implode( ', ', $examples_list ) . ' ] }';
+			$quiz_rule = "Cada unidad DEBE incluir una evaluación (cuestionario) con exactamente {$quiz_num_pregs} preguntas distribuidas entre los tipos seleccionados: [{$types_csv}]. " .
+				"Cada pregunta DEBE incluir el campo \"tipo\" usando EXACTAMENTE uno de esos tipos y respetar su estructura JSON correspondiente. " .
+				"Para fill_in_blanks usa llaves dobles {{palabra}} dentro de texto_con_espacios (2 espacios máximo con palabras cortas y exactas). " .
+				"Para matching_blanks usa relaciones cortas y claras (1-3 palabras) en cada par.";
+		} else {
+			$quiz_spec = '"evaluacion": null';
+			$quiz_rule = "Establece evaluacion en null en todas las unidades.";
+		}
 
 		$user_prompt = "Genera una propuesta completa de curso e-learning con los siguientes parámetros:\n" .
 			"- Tema: {$tema}\n" .

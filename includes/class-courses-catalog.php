@@ -184,6 +184,10 @@ class Cap_IA_Courses_Catalog {
 				$view_url = get_permalink( $cid );
 			}
 
+			$schedule_info = class_exists( 'Cap_IA_Course_Schedule' )
+				? Cap_IA_Course_Schedule::get_schedule_info( $cid )
+				: array( 'state' => 'always', 'label' => '' );
+
 			$courses[] = array(
 				'id'             => $cid,
 				'title'          => html_entity_decode( get_the_title( $cid ), ENT_QUOTES, 'UTF-8' ),
@@ -203,6 +207,8 @@ class Cap_IA_Courses_Catalog {
 				'students'       => $stu_cnt,
 				'status'         => $status,
 				'status_label'   => self::format_status_label( $status ),
+				'schedule_state' => (string) $schedule_info['state'],
+				'schedule_label' => (string) $schedule_info['label'],
 				'can_edit'       => current_user_can( 'edit_post', $cid ),
 				'modified_ts'    => (int) strtotime( (string) $p->post_modified ),
 				'modified_label' => mysql2date( 'd/m/Y H:i', (string) $p->post_modified ),

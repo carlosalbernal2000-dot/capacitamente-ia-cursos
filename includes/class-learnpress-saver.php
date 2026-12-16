@@ -75,6 +75,21 @@ class Cap_IA_LearnPress_Saver {
 			wp_send_json_error( array( 'message' => 'Error al crear el curso: ' . $course_id->get_error_message() ), 500 );
 		}
 
+		// Assign AI-generated or manually uploaded cover image as Featured Image.
+		$cover_attachment_id = isset( $params['cover_attachment_id'] ) ? absint( $params['cover_attachment_id'] ) : 0;
+		if ( $cover_attachment_id > 0 && 'attachment' === get_post_type( $cover_attachment_id ) ) {
+			set_post_thumbnail( $course_id, $cover_attachment_id );
+		}
+
+		// Save optional active course schedule dates (Desde -> Hasta).
+		if ( class_exists( 'Cap_IA_Course_Schedule' ) ) {
+			Cap_IA_Course_Schedule::save_dates(
+				$course_id,
+				(string) ( $params['fecha_inicio'] ?? '' ),
+				(string) ( $params['fecha_fin'] ?? '' )
+			);
+		}
+
 		// Assign LearnPress course category (including parent category automatically so Cursos gratis / Cursos certificados archives include it).
 		$category_id = isset( $params['category_id'] ) ? absint( $params['category_id'] ) : 0;
 		if ( $category_id > 0 && taxonomy_exists( 'course_category' ) ) {
@@ -134,8 +149,20 @@ class Cap_IA_LearnPress_Saver {
 			update_post_meta( $course_id, '_lp_faqs', $faqs_clean );
 		}
 
-		update_post_meta( $course_id, '_lp_course_result', 'evaluate_lesson' );
-		update_post_meta( $course_id, '_lp_passing_condition', 80 );
+		$allowed_eval_modes = array( 'evaluate_lesson', 'evaluate_quiz', 'evaluate_final_quiz' );
+		$course_eval_mode   = isset( $params['curso_evaluacion'] ) ? sanitize_key( (string) $params['curso_evaluacion'] ) : 'evaluate_lesson';
+		if ( ! in_array( $course_eval_mode, $allowed_eval_modes, true ) ) {
+			$course_eval_mode = 'evaluate_lesson';
+		}
+		$course_passing = isset( $params['curso_nota_min'] ) ? max( 50, min( 100, absint( $params['curso_nota_min'] ) ) ) : 80;
+		$quiz_no_limit  = ! empty( $params['quiz_sin_limite'] );
+		$quiz_time_min  = isset( $params['quiz_tiempo_min'] ) ? max( 5, min( 180, absint( $params['quiz_tiempo_min'] ) ) ) : 20;
+		$quiz_duration  = $quiz_no_limit ? '0 minute' : ( $quiz_time_min . ' minute' );
+		$quiz_passing   = isset( $params['quiz_nota_min'] ) ? max( 50, min( 100, absint( $params['quiz_nota_min'] ) ) ) : 70;
+		$question_mark  = isset( $params['quiz_puntaje_pregunta'] ) ? max( 1, min( 20, absint( $params['quiz_puntaje_pregunta'] ) ) ) : 1;
+
+		update_post_meta( $course_id, '_lp_course_result', $course_eval_mode );
+		update_post_meta( $course_id, '_lp_passing_condition', $course_passing );
 
 		// Create curriculum sections, lessons, quizzes & questions natively in LearnPress tables.
 		global $wpdb;
@@ -241,8 +268,8 @@ class Cap_IA_LearnPress_Saver {
 				);
 
 				if ( ! is_wp_error( $quiz_id ) ) {
-					update_post_meta( $quiz_id, '_lp_duration', '20 minute' );
-					update_post_meta( $quiz_id, '_lp_passing_grade', 70 );
+					update_post_meta( $quiz_id, '_lp_duration', $quiz_duration );
+					update_post_meta( $quiz_id, '_lp_passing_grade', $quiz_passing );
 					update_post_meta( $quiz_id, '_lp_instant_check', 'yes' );
 					update_post_meta( $quiz_id, '_lp_show_correct_review', 'yes' );
 					update_post_meta( $quiz_id, '_lp_retake_count', -1 );
@@ -265,12 +292,101 @@ class Cap_IA_LearnPress_Saver {
 							continue;
 						}
 
+						$q_type = isset( $preg['tipo'] ) ? sanitize_key( (string) $preg['tipo'] ) : 'single_choice';
+						if ( ! in_array( $q_type, array( 'single_choice', 'true_or_false', 'multi_choice', 'fill_in_blanks', 'sorting_choice', 'matching_blanks' ), true ) ) {
+							$q_type = 'single_choice';
+						}
+
+						$lp_type         = ( 'matching_blanks' === $q_type ) ? 'fill_in_blanks' : $q_type;
+						$question_body   = '';
+						$answer_rows     = array();
+
+						if ( 'true_or_false' === $q_type ) {
+							$is_true_ans = ! empty( $preg['respuesta_correcta'] );
+							$answer_rows = array(
+								array( 'title' => 'Verdadero', 'is_true' => $is_true_ans ? 'yes' : 'no' ),
+								array( 'title' => 'Falso', 'is_true' => $is_true_ans ? 'no' : 'yes' ),
+							);
+						} elseif ( 'multi_choice' === $q_type ) {
+							$opciones = isset( $preg['opciones'] ) && is_array( $preg['opciones'] ) ? $preg['opciones'] : array();
+							$corrects = isset( $preg['indices_correctas'] ) && is_array( $preg['indices_correctas'] )
+								? array_map( 'intval', $preg['indices_correctas'] )
+								: array( 0 );
+							foreach ( $opciones as $o_idx => $opt_text ) {
+								$answer_rows[] = array(
+									'title'   => sanitize_text_field( (string) $opt_text ),
+									'is_true' => in_array( (int) $o_idx, $corrects, true ) ? 'yes' : 'no',
+								);
+							}
+						} elseif ( 'sorting_choice' === $q_type ) {
+							$pasos = isset( $preg['pasos_ordenados'] ) && is_array( $preg['pasos_ordenados'] )
+								? $preg['pasos_ordenados']
+								: ( isset( $preg['opciones'] ) && is_array( $preg['opciones'] ) ? $preg['opciones'] : array() );
+							foreach ( $pasos as $paso ) {
+								$paso = sanitize_text_field( (string) $paso );
+								if ( '' !== trim( $paso ) ) {
+									$answer_rows[] = array(
+										'title'   => $paso,
+										'is_true' => 'yes',
+									);
+								}
+							}
+						} elseif ( 'fill_in_blanks' === $q_type ) {
+							$passage = trim( sanitize_textarea_field( (string) ( $preg['texto_con_espacios'] ?? '' ) ) );
+							if ( '' === $passage ) {
+								$passage = sanitize_text_field( (string) $preg['enunciado'] );
+							}
+							$banco = isset( $preg['banco_palabras'] ) && is_array( $preg['banco_palabras'] )
+								? array_values( array_filter( array_map( 'sanitize_text_field', $preg['banco_palabras'] ) ) )
+								: array();
+							if ( ! empty( $banco ) ) {
+								shuffle( $banco );
+								$question_body = '<p><strong>Banco de palabras sugeridas:</strong> ' . esc_html( implode( ' · ', $banco ) ) . '</p>';
+							}
+							$answer_rows[] = array(
+								'title'   => $passage,
+								'is_true' => '',
+							);
+						} elseif ( 'matching_blanks' === $q_type ) {
+							$pares = isset( $preg['pares'] ) && is_array( $preg['pares'] ) ? $preg['pares'] : array();
+							$lines = array();
+							$bank  = array();
+							foreach ( $pares as $par ) {
+								if ( ! is_array( $par ) ) {
+									continue;
+								}
+								$concepto = sanitize_text_field( (string) ( $par['concepto'] ?? '' ) );
+								$relacion = sanitize_text_field( (string) ( $par['relacion'] ?? '' ) );
+								if ( '' !== trim( $concepto ) && '' !== trim( $relacion ) ) {
+									$lines[] = $concepto . ' → {{' . $relacion . '}}';
+									$bank[]  = $relacion;
+								}
+							}
+							if ( ! empty( $bank ) ) {
+								shuffle( $bank );
+								$question_body = '<p><strong>Relaciona cada concepto escribiendo la opción correcta del banco de términos:</strong><br>' . esc_html( implode( ' · ', $bank ) ) . '</p>';
+							}
+							$answer_rows[] = array(
+								'title'   => ! empty( $lines ) ? implode( "\n", $lines ) : sanitize_text_field( (string) $preg['enunciado'] ),
+								'is_true' => '',
+							);
+						} else {
+							$opciones      = isset( $preg['opciones'] ) && is_array( $preg['opciones'] ) ? $preg['opciones'] : array();
+							$correct_index = isset( $preg['indice_correcta'] ) ? (int) $preg['indice_correcta'] : 0;
+							foreach ( $opciones as $o_idx => $opt_text ) {
+								$answer_rows[] = array(
+									'title'   => sanitize_text_field( (string) $opt_text ),
+									'is_true' => ( (int) $o_idx === $correct_index ) ? 'yes' : 'no',
+								);
+							}
+						}
+
 						$question_id = wp_insert_post(
 							array(
 								'post_type'    => 'lp_question',
 								'post_status'  => 'publish',
 								'post_title'   => sanitize_text_field( (string) $preg['enunciado'] ),
-								'post_content' => '',
+								'post_content' => $question_body,
 								'post_author'  => get_current_user_id(),
 							),
 							true
@@ -280,8 +396,8 @@ class Cap_IA_LearnPress_Saver {
 							continue;
 						}
 
-						update_post_meta( $question_id, '_lp_type', 'single_choice' );
-						update_post_meta( $question_id, '_lp_mark', 1 );
+						update_post_meta( $question_id, '_lp_type', $lp_type );
+						update_post_meta( $question_id, '_lp_mark', $question_mark );
 						update_post_meta( $question_id, '_lp_explanation', sanitize_textarea_field( (string) ( $preg['retroalimentacion'] ?? '' ) ) );
 
 						$wpdb->insert(
@@ -294,17 +410,13 @@ class Cap_IA_LearnPress_Saver {
 							array( '%d', '%d', '%d' )
 						);
 
-						$opciones       = isset( $preg['opciones'] ) && is_array( $preg['opciones'] ) ? $preg['opciones'] : array();
-						$correct_index  = isset( $preg['indice_correcta'] ) ? (int) $preg['indice_correcta'] : 0;
-
-						foreach ( $opciones as $o_idx => $opt_text ) {
-							$is_true = ( $o_idx === $correct_index ) ? 'yes' : 'no';
-							$row     = array(
+						foreach ( $answer_rows as $o_idx => $ans ) {
+							$row = array(
 								'question_id' => $question_id,
-								'title'       => sanitize_text_field( (string) $opt_text ),
+								'title'       => (string) $ans['title'],
 								'value'       => 'opt_' . ( $o_idx + 1 ) . '_' . wp_generate_password( 6, false, false ),
 								'order'       => $o_idx + 1,
-								'is_true'     => $is_true,
+								'is_true'     => (string) $ans['is_true'],
 							);
 
 							// Filter strictly to existing columns in this LearnPress version.
