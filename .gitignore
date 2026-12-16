@@ -1,0 +1,13 @@
+# Build outputs & packaged zips
+dist/
+*.zip
+
+# Local env / secrets
+.env
+.env.*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,1013 @@
+<?php
+/**
+ * Admin interface matching LearnPress Course Builder aesthetic (v0.3.0).
+ * Active modules: Crear Curso con IA (Paso 2) + Configuración IA (Paso 1).
+ * Empty submodules (Course Builder aesthetic): Actualizar Curso, Recursos y Guiones, Métricas.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class Cap_IA_Admin_Page {
+
+	/**
+	 * Sidebar submodules aligned with the thesis proposal & Course Builder aesthetic.
+	 *
+	 * @return array<string, array<string, string>>
+	 */
+	public static function get_tabs() {
+		return array(
+			'crear'         => array(
+				'label'       => 'Crear Curso con IA',
+				'icon'        => 'dashicons-welcome-learn-more',
+				'title'       => 'Crear Curso con IA',
+				'subtitle'    => 'Genera estructura, contenidos, actividades, evaluaciones y retroalimentaciones con validación humana previa a borrador en LearnPress.',
+			),
+			'actualizar'    => array(
+				'label'       => 'Actualizar Curso',
+				'icon'        => 'dashicons-update',
+				'title'       => 'Actualizar Curso',
+				'subtitle'    => 'Actualización asistida con IA sobre cursos ya existentes en LearnPress.',
+			),
+			'recursos'      => array(
+				'label'       => 'Recursos y Guiones',
+				'icon'        => 'dashicons-media-document',
+				'title'       => 'Recursos y Guiones',
+				'subtitle'    => 'Generación de recursos descargables (PDF/TXT) y guiones para material multimedia.',
+			),
+			'metricas'      => array(
+				'label'       => 'Métricas (Antes / Después)',
+				'icon'        => 'dashicons-chart-bar',
+				'title'       => 'Métricas (Antes / Después)',
+				'subtitle'    => 'Comparación de tiempos y eficiencia antes y después de implementar IA generativa.',
+			),
+			'configuracion' => array(
+				'label'       => 'Configuración IA',
+				'icon'        => 'dashicons-admin-generic',
+				'title'       => 'Configuración IA',
+				'subtitle'    => 'Proveedor de IA, modelo, API Key segura y lineamientos pedagógicos de Capacitamente.',
+			),
+		);
+	}
+
+	/**
+	 * Render the full Course Builder-style workspace shell.
+	 */
+	public static function render() {
+		if ( ! cap_ia_user_can_access() ) {
+			wp_die( esc_html__( 'No tienes permisos para acceder a este módulo.', 'capacitamente-ia-cursos' ) );
+		}
+
+		$tabs       = self::get_tabs();
+		$active_tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'crear';
+
+		if ( ! array_key_exists( $active_tab, $tabs ) ) {
+			$active_tab = 'crear';
+		}
+
+		$current      = $tabs[ $active_tab ];
+		$settings     = Cap_IA_Settings::get_all();
+		$has_api_key  = '' !== trim( (string) $settings['api_key'] );
+		$course_id    = isset( $_GET['course_id'] ) ? absint( $_GET['course_id'] ) : 0;
+		$course_title = '';
+
+		if ( $course_id > 0 && 'lp_course' === get_post_type( $course_id ) ) {
+			$course_title = get_the_title( $course_id );
+		}
+		?>
+		<div class="wrap cap-ia-wrap">
+			<h1 class="screen-reader-text">Asistente IA Cursos</h1>
+			<hr class="wp-header-end">
+
+			<div class="cap-cb-shell">
+				<!-- Top White Bar (Course Builder aesthetic) -->
+				<header class="cap-cb-topbar">
+					<div class="cap-cb-brand">
+						<span class="cap-cb-logo-mark" aria-hidden="true">
+							<span class="dashicons dashicons-superhero-alt"></span>
+						</span>
+						<span class="cap-cb-brand-name">Asistente IA</span>
+						<span class="cap-cb-brand-sub">Course Builder</span>
+					</div>
+
+					<div class="cap-cb-topbar-right">
+						<?php if ( $has_api_key ) : ?>
+							<span class="cap-cb-pill is-ready">
+								<span class="cap-cb-dot"></span>
+								API lista · <?php echo esc_html( (string) $settings['model'] ); ?>
+							</span>
+						<?php else : ?>
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=configuracion' ) ); ?>" class="cap-cb-pill is-warn">
+								<span class="cap-cb-dot"></span>
+								Configurar API
+							</a>
+						<?php endif; ?>
+					</div>
+				</header>
+
+				<!-- Workspace Body: Left White Sidebar + Main Light Canvas -->
+				<div class="cap-cb-body">
+					<aside class="cap-cb-sidebar" aria-label="Submódulos del Asistente IA">
+						<nav class="cap-cb-nav">
+							<?php foreach ( $tabs as $slug => $tab ) : ?>
+								<?php
+								$url       = add_query_arg(
+									array(
+										'page' => CAP_IA_MENU_SLUG,
+										'tab'  => $slug,
+									),
+									admin_url( 'admin.php' )
+								);
+								$is_active = ( $slug === $active_tab );
+								?>
+								<a href="<?php echo esc_url( $url ); ?>"
+								   class="cap-cb-nav-item <?php echo $is_active ? 'is-active' : ''; ?>"
+								   aria-current="<?php echo $is_active ? 'page' : 'false'; ?>">
+									<span class="dashicons <?php echo esc_attr( $tab['icon'] ); ?>"></span>
+									<span><?php echo esc_html( $tab['label'] ); ?></span>
+								</a>
+							<?php endforeach; ?>
+						</nav>
+
+						<div class="cap-cb-sidebar-footer">
+							<a href="<?php echo esc_url( home_url( '/course-builder/courses/' ) ); ?>" class="cap-cb-footer-link">
+								<span class="dashicons dashicons-welcome-learn-more"></span>
+								<span>Ir a Course Builder</span>
+							</a>
+							<a href="<?php echo esc_url( admin_url( 'edit.php?post_type=lp_course' ) ); ?>" class="cap-cb-footer-link">
+								<span class="dashicons dashicons-wordpress-alt"></span>
+								<span>Back to WordPress</span>
+							</a>
+						</div>
+					</aside>
+
+					<main class="cap-cb-main">
+						<?php
+						if ( 'crear' === $active_tab ) {
+							self::render_crear_tab( $current, $has_api_key );
+						} elseif ( 'actualizar' === $active_tab ) {
+							self::render_actualizar_tab( $current, $has_api_key, $course_id );
+						} elseif ( 'recursos' === $active_tab ) {
+							self::render_recursos_tab( $current, $has_api_key );
+						} elseif ( 'metricas' === $active_tab ) {
+							self::render_metricas_tab( $current );
+						} elseif ( 'configuracion' === $active_tab ) {
+							self::render_configuracion_tab( $current, $settings );
+						}
+						?>
+					</main>
+				</div>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * Render Paso 2: Crear Curso con IA (Parametrized Generator + Human Validation + LearnPress Draft Saver).
+	 */
+	private static function render_crear_tab( $current, $has_api_key ) {
+		$categories = array();
+		if ( taxonomy_exists( 'course_category' ) ) {
+			$terms = get_terms(
+				array(
+					'taxonomy'   => 'course_category',
+					'hide_empty' => false,
+				)
+			);
+			if ( ! is_wp_error( $terms ) && is_array( $terms ) ) {
+				$by_id = array();
+				foreach ( $terms as $t ) {
+					$by_id[ $t->term_id ] = $t;
+				}
+				foreach ( $terms as $t ) {
+					$label = $t->name;
+					if ( ! empty( $t->parent ) && isset( $by_id[ $t->parent ] ) ) {
+						$label = $by_id[ $t->parent ]->name . ' → ' . $t->name;
+					}
+					$categories[] = array(
+						'id'    => $t->term_id,
+						'label' => $label,
+					);
+				}
+				usort(
+					$categories,
+					function ( $a, $b ) {
+						return strcasecmp( $a['label'], $b['label'] );
+					}
+				);
+			}
+		}
+		?>
+		<div class="cap-cb-page-head">
+			<div>
+				<h2><?php echo esc_html( $current['title'] ); ?></h2>
+				<p class="cap-cb-page-sub"><?php echo esc_html( $current['subtitle'] ); ?></p>
+			</div>
+			<div class="cap-cb-head-actions">
+				<span class="cap-cb-timer-badge" id="cap-ia-timer-badge" hidden>
+					<span class="dashicons dashicons-clock"></span>
+					<span id="cap-ia-timer-text">00:00</span>
+				</span>
+				<a href="<?php echo esc_url( home_url( '/course-builder/courses/' ) ); ?>" class="cap-cb-btn cap-cb-btn-outline" target="_blank" rel="noopener">
+					Ver Cursos
+				</a>
+			</div>
+		</div>
+
+		<?php if ( ! $has_api_key ) : ?>
+			<div class="cap-cb-alert is-warning">
+				<strong>Falta configurar tu API Key.</strong> Ve a
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=configuracion' ) ); ?>">Configuración IA</a>
+				para guardar y probar tu clave antes de generar cursos.
+			</div>
+		<?php endif; ?>
+
+		<!-- Step 1 Card: Parameters -->
+		<section class="cap-cb-card" id="cap-ia-params-card">
+			<div class="cap-cb-card-head">
+				<h3>1. Parámetros del Curso</h3>
+				<span class="cap-cb-soft-tag">Validación humana obligatoria antes de publicar</span>
+			</div>
+
+			<form id="cap-ia-generate-form" class="cap-cb-form">
+				<div class="cap-cb-grid cap-cb-grid-2">
+					<div class="cap-cb-field cap-cb-span-2">
+						<label for="cap-tema">Tema del curso <span class="cap-req">*</span></label>
+						<input type="text" id="cap-tema" name="tema" required placeholder="Ej. Inteligencia Artificial aplicada a la Gestión Educativa / Marketing Digital para Emprendedores">
+					</div>
+
+					<div class="cap-cb-field">
+						<label for="cap-categoria">Categoría de LearnPress</label>
+						<select id="cap-categoria" name="category_id">
+							<option value="0">— Sin categoría específica —</option>
+							<?php foreach ( $categories as $cat ) : ?>
+								<option value="<?php echo esc_attr( (string) $cat['id'] ); ?>">
+									<?php echo esc_html( $cat['label'] ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+					</div>
+
+					<div class="cap-cb-field">
+						<label for="cap-nivel">Nivel del curso</label>
+						<select id="cap-nivel" name="nivel">
+							<option value="beginner">Principiante / Básico</option>
+							<option value="intermediate">Intermedio</option>
+							<option value="expert">Avanzado</option>
+							<option value="all">Todos los niveles</option>
+						</select>
+					</div>
+
+					<div class="cap-cb-field">
+						<label for="cap-publico">Público objetivo <span class="cap-req">*</span></label>
+						<input type="text" id="cap-publico" name="publico" required value="Docentes, estudiantes universitarios y profesionales" placeholder="Ej. Emprendedores, docentes de secundaria, jóvenes profesionales">
+					</div>
+
+					<div class="cap-cb-field">
+						<label>Duración estimada</label>
+						<div class="cap-cb-inline-pair">
+							<input type="number" id="cap-duracion-num" name="duracion_num" min="1" max="500" value="10">
+							<select id="cap-duracion-unit" name="duracion_unit">
+								<option value="hour" selected>Horas</option>
+								<option value="week">Semanas</option>
+								<option value="day">Días</option>
+								<option value="minute">Minutos</option>
+							</select>
+						</div>
+					</div>
+				</div>
+
+				<div class="cap-cb-grid cap-cb-grid-3">
+					<div class="cap-cb-field">
+						<label for="cap-unidades">Número de unidades (secciones)</label>
+						<select id="cap-unidades" name="num_unidades">
+							<option value="2">2 unidades</option>
+							<option value="3" selected>3 unidades (Recomendado)</option>
+							<option value="4">4 unidades</option>
+							<option value="5">5 unidades</option>
+							<option value="6">6 unidades</option>
+						</select>
+					</div>
+
+					<div class="cap-cb-field">
+						<label for="cap-lecciones">Lecciones por unidad</label>
+						<select id="cap-lecciones" name="lecciones_por_unidad">
+							<option value="2" selected>2 lecciones</option>
+							<option value="3">3 lecciones</option>
+							<option value="4">4 lecciones</option>
+						</select>
+					</div>
+
+					<div class="cap-cb-field cap-cb-field-center">
+						<label class="cap-cb-check-label">
+							<input type="checkbox" id="cap-incluir-quiz" name="incluir_evaluacion" value="1" checked>
+							<span>Incluir evaluación con retroalimentación por unidad</span>
+						</label>
+					</div>
+				</div>
+
+				<div class="cap-cb-field">
+					<label for="cap-notas">Enfoque o instrucciones adicionales (opcional)</label>
+					<textarea id="cap-notas" name="notas_extra" rows="2" placeholder="Ej. Incluir casos prácticos de Ecuador, enfoque práctico sin tecnicismos excesivos, herramientas gratuitas..."></textarea>
+				</div>
+
+				<div class="cap-cb-form-footer">
+					<button type="submit" class="cap-cb-btn cap-cb-btn-primary" id="cap-btn-generate" <?php disabled( ! $has_api_key ); ?>>
+						<span class="dashicons dashicons-superhero-alt"></span>
+						<span>Generar Propuesta con IA</span>
+					</button>
+					<span class="cap-cb-muted-hint" id="cap-generate-status"></span>
+				</div>
+			</form>
+		</section>
+
+		<!-- Error / Success feedback area -->
+		<div id="cap-ia-global-feedback" class="cap-cb-alert" hidden></div>
+
+		<!-- Step 2: Human Validation Workspace (populated dynamically by JS) -->
+		<section id="cap-ia-review-workspace" hidden>
+			<div class="cap-cb-sticky-bar">
+				<div class="cap-cb-review-summary">
+					<strong>2. Validación Humana</strong>
+					<span class="cap-cb-count-pill is-approved" id="cap-count-approved">0 aprobados</span>
+					<span class="cap-cb-count-pill is-pending" id="cap-count-pending">0 pendientes</span>
+					<span class="cap-cb-count-pill is-rejected" id="cap-count-rejected">0 rechazados</span>
+					<span class="cap-cb-meta-text" id="cap-review-telemetry"></span>
+				</div>
+				<div class="cap-cb-sticky-actions">
+					<button type="button" class="cap-cb-btn cap-cb-btn-outline" id="cap-btn-approve-all">
+						Aprobar todo
+					</button>
+					<button type="button" class="cap-cb-btn cap-cb-btn-primary" id="cap-btn-save-draft">
+						<span class="dashicons dashicons-saved"></span>
+						<span>Guardar como Borrador en LearnPress</span>
+					</button>
+				</div>
+			</div>
+
+			<!-- General Course Info Review Card -->
+			<div class="cap-cb-card" id="cap-block-general"></div>
+
+			<!-- Units Review Cards Container -->
+			<div id="cap-blocks-units"></div>
+		</section>
+
+		<!-- Step 3: Draft Saved Confirmation Card -->
+		<section class="cap-cb-card cap-cb-success-card" id="cap-ia-saved-card" hidden></section>
+		<?php
+	}
+
+	/**
+	 * Render Paso 3: Actualizar Curso Existente (Actualización Asistida con IA).
+	 */
+	private static function render_actualizar_tab( $current, $has_api_key, $preselected_id ) {
+		$courses = get_posts(
+			array(
+				'post_type'      => 'lp_course',
+				'post_status'    => array( 'publish', 'draft', 'pending', 'private' ),
+				'posts_per_page' => 100,
+				'orderby'        => 'modified',
+				'order'          => 'DESC',
+			)
+		);
+		?>
+		<div class="cap-cb-page-head">
+			<div>
+				<h2><?php echo esc_html( $current['title'] ); ?></h2>
+				<p class="cap-cb-page-sub"><?php echo esc_html( $current['subtitle'] ); ?></p>
+			</div>
+			<div class="cap-cb-head-actions">
+				<span class="cap-cb-timer-badge" id="cap-upd-timer-badge" hidden>
+					<span class="dashicons dashicons-clock"></span>
+					<span id="cap-upd-timer-text">00:00</span>
+				</span>
+				<a href="<?php echo esc_url( home_url( '/course-builder/courses/' ) ); ?>" class="cap-cb-btn cap-cb-btn-outline" target="_blank" rel="noopener">
+					Ver Cursos
+				</a>
+			</div>
+		</div>
+
+		<?php if ( ! $has_api_key ) : ?>
+			<div class="cap-cb-alert is-warning">
+				<strong>Falta configurar tu API Key.</strong> Ve a
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=configuracion' ) ); ?>">Configuración IA</a>
+				antes de generar propuestas de actualización.
+			</div>
+		<?php endif; ?>
+
+		<section class="cap-cb-card" id="cap-upd-select-card">
+			<div class="cap-cb-card-head">
+				<h3>1. Seleccionar Curso y Elemento a Actualizar</h3>
+				<span class="cap-cb-soft-tag">Comparación Antes vs. Propuesta IA</span>
+			</div>
+
+			<form id="cap-upd-form" class="cap-cb-form" data-preselected="<?php echo esc_attr( (string) $preselected_id ); ?>">
+				<div class="cap-cb-grid cap-cb-grid-2">
+					<div class="cap-cb-field cap-cb-span-2">
+						<label for="cap-upd-course">Curso existente en LearnPress <span class="cap-req">*</span></label>
+						<select id="cap-upd-course" name="course_id" required>
+							<option value="0">— Selecciona un curso de Fundación Capacitamente —</option>
+							<?php foreach ( $courses as $c ) : ?>
+								<?php
+								$st_label = 'publish' === $c->post_status ? 'Publicado' : ( 'draft' === $c->post_status ? 'Borrador' : ucfirst( $c->post_status ) );
+								?>
+								<option value="<?php echo esc_attr( (string) $c->ID ); ?>" <?php selected( $preselected_id, $c->ID ); ?>>
+									<?php echo esc_html( sprintf( '%s [%s · #%d]', $c->post_title, $st_label, $c->ID ) ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+					</div>
+				</div>
+
+				<div id="cap-upd-course-summary" class="cap-cb-course-summary" hidden></div>
+
+				<div id="cap-upd-target-controls" hidden>
+					<div class="cap-cb-grid cap-cb-grid-2">
+						<div class="cap-cb-field">
+							<label for="cap-upd-target-type">¿Qué deseas actualizar?</label>
+							<select id="cap-upd-target-type" name="target_type">
+								<option value="course_info">Información general del curso (descripción, requisitos, FAQ)</option>
+								<option value="lesson">Una lección específica existente</option>
+								<option value="quiz">Un cuestionario / evaluación existente</option>
+								<option value="new_unit">Agregar una nueva unidad actualizada al curso</option>
+							</select>
+						</div>
+
+						<div class="cap-cb-field" id="cap-upd-item-wrap" hidden>
+							<label for="cap-upd-item-id" id="cap-upd-item-label">Selecciona el elemento</label>
+							<select id="cap-upd-item-id" name="item_id"></select>
+						</div>
+					</div>
+
+					<div class="cap-cb-field">
+						<label>Objetivos rápidos de actualización</label>
+						<div class="cap-cb-preset-chips" id="cap-upd-presets">
+							<button type="button" class="cap-cb-chip" data-goal="Actualizar contenidos a tendencias y herramientas actuales (2026), manteniendo un tono claro y práctico.">Actualizar a tendencias actuales</button>
+							<button type="button" class="cap-cb-chip" data-goal="Mejorar claridad pedagógica, añadir ejemplos concretos aplicados al contexto de Ecuador y reforzar la actividad práctica.">Mejorar claridad y ejemplos prácticos</button>
+							<button type="button" class="cap-cb-chip" data-goal="Fortalecer las preguntas evaluativas con casos aplicados y redactar retroalimentaciones pedagógicas más detalladas.">Reforzar evaluación y retroalimentación</button>
+							<button type="button" class="cap-cb-chip" data-goal="Ampliar el curso con una unidad complementaria moderna enfocada en aplicación práctica y herramientas actuales.">Ampliar con nueva unidad</button>
+						</div>
+					</div>
+
+					<div class="cap-cb-field">
+						<label for="cap-upd-goal">Indicación de actualización para la IA</label>
+						<textarea id="cap-upd-goal" name="update_goal" rows="2" placeholder="Describe qué deseas actualizar, mejorar o incorporar..."></textarea>
+					</div>
+
+					<div class="cap-cb-form-footer">
+						<button type="submit" class="cap-cb-btn cap-cb-btn-primary" id="cap-upd-btn-propose" <?php disabled( ! $has_api_key ); ?>>
+							<span class="dashicons dashicons-superhero-alt"></span>
+							<span>Generar Propuesta de Actualización</span>
+						</button>
+						<span class="cap-cb-muted-hint" id="cap-upd-status-text"></span>
+					</div>
+				</div>
+			</form>
+		</section>
+
+		<div id="cap-upd-feedback" class="cap-cb-alert" hidden></div>
+
+		<!-- Side-by-Side Comparison & Human Validation Workspace -->
+		<section id="cap-upd-review-workspace" hidden>
+			<div class="cap-cb-sticky-bar">
+				<div class="cap-cb-review-summary">
+					<strong>2. Revisión Antes vs. Propuesta IA</strong>
+					<span class="cap-cb-count-pill is-pending" id="cap-upd-decision-pill">Pendiente de validación</span>
+					<span class="cap-cb-meta-text" id="cap-upd-telemetry"></span>
+				</div>
+				<div class="cap-cb-sticky-actions">
+					<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" id="cap-upd-btn-toggle-regen">🔄 Regenerar</button>
+					<button type="button" class="cap-cb-btn cap-cb-btn-approve cap-cb-btn-sm" id="cap-upd-btn-approve">✓ Aprobar</button>
+					<button type="button" class="cap-cb-btn cap-cb-btn-reject cap-cb-btn-sm" id="cap-upd-btn-reject">✕ Rechazar</button>
+					<button type="button" class="cap-cb-btn cap-cb-btn-primary" id="cap-upd-btn-apply" disabled>
+						<span class="dashicons dashicons-saved"></span>
+						<span>Aplicar actualización aprobada</span>
+					</button>
+				</div>
+			</div>
+
+			<div class="cap-cb-regen-row" id="cap-upd-regen-row" hidden>
+				<input type="text" id="cap-upd-regen-input" placeholder="Ej. Haz la propuesta más concisa y añade un caso práctico adicional...">
+				<button type="button" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm" id="cap-upd-btn-run-regen">Regenerar propuesta</button>
+			</div>
+
+			<div class="cap-cb-card" id="cap-upd-changes-summary" hidden></div>
+
+			<div class="cap-cb-compare-grid" id="cap-upd-compare-grid"></div>
+		</section>
+
+		<section class="cap-cb-card cap-cb-success-card" id="cap-upd-saved-card" hidden></section>
+		<?php
+	}
+
+	/**
+	 * Render Paso 4: Recursos Educativos y Guiones Multimedia.
+	 */
+	private static function render_recursos_tab( $current, $has_api_key ) {
+		$courses = get_posts(
+			array(
+				'post_type'      => 'lp_course',
+				'post_status'    => array( 'publish', 'draft', 'pending', 'private' ),
+				'posts_per_page' => 100,
+				'orderby'        => 'modified',
+				'order'          => 'DESC',
+			)
+		);
+		$types   = Cap_IA_Resources_Generator::get_resource_types();
+		?>
+		<div class="cap-cb-page-head">
+			<div>
+				<h2><?php echo esc_html( $current['title'] ); ?></h2>
+				<p class="cap-cb-page-sub"><?php echo esc_html( $current['subtitle'] ); ?></p>
+			</div>
+			<div class="cap-cb-head-actions">
+				<span class="cap-cb-timer-badge" id="cap-res-timer-badge" hidden>
+					<span class="dashicons dashicons-clock"></span>
+					<span id="cap-res-timer-text">00:00</span>
+				</span>
+			</div>
+		</div>
+
+		<?php if ( ! $has_api_key ) : ?>
+			<div class="cap-cb-alert is-warning">
+				<strong>Falta configurar tu API Key.</strong> Ve a
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=configuracion' ) ); ?>">Configuración IA</a>
+				para habilitar la generación de recursos.
+			</div>
+		<?php endif; ?>
+
+		<section class="cap-cb-card">
+			<div class="cap-cb-card-head">
+				<h3>1. Configurar Recurso o Guion Multimedia</h3>
+				<span class="cap-cb-soft-tag">Exportable a TXT / PDF y adjuntable a LearnPress</span>
+			</div>
+
+			<form id="cap-res-form" class="cap-cb-form">
+				<div class="cap-cb-grid cap-cb-grid-2">
+					<div class="cap-cb-field">
+						<label for="cap-res-course">Curso de LearnPress <span class="cap-req">*</span></label>
+						<select id="cap-res-course" name="course_id" required>
+							<option value="0">— Selecciona un curso —</option>
+							<?php foreach ( $courses as $c ) : ?>
+								<?php
+								$st_label = 'publish' === $c->post_status ? 'Publicado' : ( 'draft' === $c->post_status ? 'Borrador' : ucfirst( $c->post_status ) );
+								?>
+								<option value="<?php echo esc_attr( (string) $c->ID ); ?>">
+									<?php echo esc_html( sprintf( '%s [%s · #%d]', $c->post_title, $st_label, $c->ID ) ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+					</div>
+
+					<div class="cap-cb-field">
+						<label for="cap-res-lesson">Alcance (curso completo o lección específica)</label>
+						<select id="cap-res-lesson" name="lesson_id" disabled>
+							<option value="0">Todo el curso (general)</option>
+						</select>
+					</div>
+				</div>
+
+				<div class="cap-cb-field">
+					<label for="cap-res-type">Tipo de recurso / insumo multimedia</label>
+					<select id="cap-res-type" name="resource_type">
+						<?php foreach ( $types as $slug => $label ) : ?>
+							<option value="<?php echo esc_attr( $slug ); ?>"><?php echo esc_html( $label ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</div>
+
+				<div class="cap-cb-field">
+					<label for="cap-res-notes">Indicaciones adicionales (opcional)</label>
+					<textarea id="cap-res-notes" name="notes" rows="2" placeholder="Ej. Tono cercano para estudiantes jóvenes, incluir checklist imprimible o ejemplo de caso real en Ecuador..."></textarea>
+				</div>
+
+				<div class="cap-cb-form-footer">
+					<button type="submit" class="cap-cb-btn cap-cb-btn-primary" id="cap-res-btn-generate" <?php disabled( ! $has_api_key ); ?>>
+						<span class="dashicons dashicons-media-document"></span>
+						<span>Generar Recurso / Guion con IA</span>
+					</button>
+					<span class="cap-cb-muted-hint" id="cap-res-status-text"></span>
+				</div>
+			</form>
+		</section>
+
+		<div id="cap-res-feedback" class="cap-cb-alert" hidden></div>
+
+		<section id="cap-res-review-workspace" hidden>
+			<div class="cap-cb-sticky-bar">
+				<div class="cap-cb-review-summary">
+					<strong>2. Validación Humana y Exportación</strong>
+					<span class="cap-cb-count-pill is-pending" id="cap-res-decision-pill">Pendiente de revisión</span>
+					<span class="cap-cb-meta-text" id="cap-res-telemetry"></span>
+				</div>
+				<div class="cap-cb-sticky-actions">
+					<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" id="cap-res-btn-regen">🔄 Regenerar</button>
+					<button type="button" class="cap-cb-btn cap-cb-btn-approve cap-cb-btn-sm" id="cap-res-btn-approve">✓ Aprobar</button>
+					<button type="button" class="cap-cb-btn cap-cb-btn-reject cap-cb-btn-sm" id="cap-res-btn-reject">✕ Rechazar</button>
+				</div>
+			</div>
+
+			<div class="cap-cb-card cap-cb-review-card is-pending" id="cap-res-editor-card">
+				<div class="cap-cb-field">
+					<label for="cap-res-edit-title">Título del recurso / guion</label>
+					<input type="text" id="cap-res-edit-title" value="">
+				</div>
+				<div class="cap-cb-field">
+					<label for="cap-res-edit-summary">Resumen breve</label>
+					<input type="text" id="cap-res-edit-summary" value="">
+				</div>
+				<div class="cap-cb-field">
+					<label for="cap-res-edit-content">Contenido completo (editable antes de exportar o adjuntar)</label>
+					<textarea id="cap-res-edit-content" rows="16" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.6;"></textarea>
+				</div>
+
+				<div class="cap-cb-form-footer">
+					<button type="button" class="cap-cb-btn cap-cb-btn-primary" id="cap-res-btn-attach" disabled>
+						<span class="dashicons dashicons-paperclip"></span>
+						<span>Guardar y adjuntar a LearnPress</span>
+					</button>
+					<button type="button" class="cap-cb-btn cap-cb-btn-outline" id="cap-res-btn-download-txt" disabled>
+						Descargar .TXT
+					</button>
+					<button type="button" class="cap-cb-btn cap-cb-btn-outline" id="cap-res-btn-print-pdf" disabled>
+						Imprimir / Guardar PDF
+					</button>
+				</div>
+			</div>
+		</section>
+
+		<section class="cap-cb-card cap-cb-success-card" id="cap-res-saved-card" hidden></section>
+		<?php
+	}
+
+	/**
+	 * Render Paso 5: Métricas (Antes / Después) — Objetivo Específico 4.
+	 */
+	private static function render_metricas_tab( $current ) {
+		$summary    = Cap_IA_Metrics_Logger::get_comparative_summary();
+		$overall    = $summary['overall'];
+		$by_type    = $summary['by_type'];
+		$records    = $summary['records'];
+		$task_types = Cap_IA_Metrics_Logger::get_task_types();
+
+		$export_url = wp_nonce_url(
+			admin_url( 'admin-post.php?action=cap_ia_export_metrics_csv' ),
+			'cap_ia_export_csv',
+			'nonce'
+		);
+
+		$is_saved   = isset( $_GET['saved'] ) && '1' === $_GET['saved'];
+		$is_deleted = isset( $_GET['deleted'] ) && '1' === $_GET['deleted'];
+		?>
+		<div class="cap-cb-page-head">
+			<div>
+				<h2><?php echo esc_html( $current['title'] ); ?></h2>
+				<p class="cap-cb-page-sub"><?php echo esc_html( $current['subtitle'] ); ?></p>
+			</div>
+			<div class="cap-cb-head-actions">
+				<a href="<?php echo esc_url( $export_url ); ?>" class="cap-cb-btn cap-cb-btn-primary">
+					<span class="dashicons dashicons-download"></span>
+					<span>Exportar CSV (Excel)</span>
+				</a>
+			</div>
+		</div>
+
+		<?php if ( $is_saved ) : ?>
+			<div class="cap-cb-alert is-success">
+				<strong>Medición de línea base ("Antes") registrada correctamente.</strong> La tabla comparativa se ha actualizado.
+			</div>
+		<?php endif; ?>
+		<?php if ( $is_deleted ) : ?>
+			<div class="cap-cb-alert is-info">
+				Registro eliminado del historial de métricas.
+			</div>
+		<?php endif; ?>
+
+		<!-- KPI Summary Row -->
+		<div class="cap-cb-kpi-grid">
+			<div class="cap-cb-kpi-card">
+				<span class="cap-cb-kpi-label">Promedio Antes (Manual)</span>
+				<strong class="cap-cb-kpi-val">
+					<?php echo null !== $overall['manual_avg_min'] ? esc_html( $overall['manual_avg_min'] . ' min' ) : '—'; ?>
+				</strong>
+				<small><?php echo esc_html( $overall['manual_count'] . ' mediciones base' ); ?></small>
+			</div>
+
+			<div class="cap-cb-kpi-card">
+				<span class="cap-cb-kpi-label">Promedio Después (Con IA)</span>
+				<strong class="cap-cb-kpi-val is-purple">
+					<?php echo null !== $overall['ia_avg_min'] ? esc_html( $overall['ia_avg_min'] . ' min' ) : '—'; ?>
+				</strong>
+				<small><?php echo esc_html( $overall['ia_count'] . ' tareas asistidas' ); ?></small>
+			</div>
+
+			<div class="cap-cb-kpi-card">
+				<span class="cap-cb-kpi-label">Reducción de Tiempo</span>
+				<strong class="cap-cb-kpi-val is-green">
+					<?php echo null !== $overall['reduction_pct'] ? esc_html( $overall['reduction_pct'] . '%' ) : '—'; ?>
+				</strong>
+				<small>Comparativa Antes vs. Después</small>
+			</div>
+
+			<div class="cap-cb-kpi-card">
+				<span class="cap-cb-kpi-label">Consumo IA Acumulado</span>
+				<strong class="cap-cb-kpi-val">
+					<?php echo esc_html( number_format_i18n( (int) $overall['ia_tokens'] ) ); ?>
+				</strong>
+				<small><?php echo esc_html( 'tokens · ' . $overall['ia_regens'] . ' regeneraciones' ); ?></small>
+			</div>
+		</div>
+
+		<!-- Comparative Table by Thesis Indicator -->
+		<section class="cap-cb-card">
+			<div class="cap-cb-card-head">
+				<h3>Comparativa por Indicador (Antes vs. Después)</h3>
+				<span class="cap-cb-soft-tag">Diseño Preexperimental · Obj. Esp. 4</span>
+			</div>
+
+			<div class="cap-cb-table-wrap">
+				<table class="cap-cb-table">
+					<thead>
+						<tr>
+							<th>Indicador del proceso</th>
+							<th>Antes · Manual (Prom.)</th>
+							<th>Después · Con IA (Prom.)</th>
+							<th>Tiempo ahorrado</th>
+							<th>Reducción (%)</th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $by_type as $row ) : ?>
+							<tr>
+								<td><strong><?php echo esc_html( $row['label'] ); ?></strong></td>
+								<td>
+									<?php if ( null !== $row['manual_avg_min'] ) : ?>
+										<?php echo esc_html( $row['manual_avg_min'] . ' min' ); ?>
+										<small class="cap-cb-muted">(n=<?php echo esc_html( (string) $row['manual_count'] ); ?>)</small>
+									<?php else : ?>
+										<span class="cap-cb-muted">Sin línea base</span>
+									<?php endif; ?>
+								</td>
+								<td>
+									<?php if ( null !== $row['ia_avg_min'] ) : ?>
+										<strong><?php echo esc_html( $row['ia_avg_min'] . ' min' ); ?></strong>
+										<small class="cap-cb-muted">(n=<?php echo esc_html( (string) $row['ia_count'] ); ?>)</small>
+									<?php else : ?>
+										<span class="cap-cb-muted">Sin registros IA</span>
+									<?php endif; ?>
+								</td>
+								<td>
+									<?php echo null !== $row['saved_min'] ? esc_html( $row['saved_min'] . ' min' ) : '—'; ?>
+								</td>
+								<td>
+									<?php if ( null !== $row['reduction_pct'] ) : ?>
+										<span class="cap-cb-count-pill <?php echo $row['reduction_pct'] >= 0 ? 'is-approved' : 'is-rejected'; ?>">
+											<?php echo esc_html( ( $row['reduction_pct'] >= 0 ? '-' : '+' ) . abs( $row['reduction_pct'] ) . '%' ); ?>
+										</span>
+									<?php else : ?>
+										—
+									<?php endif; ?>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
+		</section>
+
+		<!-- Manual Baseline Registration Form ("Antes") -->
+		<section class="cap-cb-card">
+			<div class="cap-cb-card-head">
+				<h3>Registrar Medición de Línea Base Manual ("Antes")</h3>
+				<span class="cap-cb-soft-tag">Para comparar contra tus procesos con IA</span>
+			</div>
+
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="cap-cb-form">
+				<input type="hidden" name="action" value="cap_ia_add_baseline">
+				<?php wp_nonce_field( 'cap_ia_add_baseline', 'cap_ia_baseline_nonce' ); ?>
+
+				<div class="cap-cb-grid cap-cb-grid-3">
+					<div class="cap-cb-field">
+						<label for="cap-base-type">Indicador medido</label>
+						<select id="cap-base-type" name="task_type">
+							<?php foreach ( $task_types as $slug => $label ) : ?>
+								<option value="<?php echo esc_attr( $slug ); ?>"><?php echo esc_html( $label ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</div>
+
+					<div class="cap-cb-field">
+						<label for="cap-base-min">Tiempo manual empleado (minutos) <span class="cap-req">*</span></label>
+						<input type="number" id="cap-base-min" name="duration_minutes" step="0.5" min="0.5" max="2000" required value="90">
+					</div>
+
+					<div class="cap-cb-field">
+						<label for="cap-base-course">Curso o tarea de referencia</label>
+						<input type="text" id="cap-base-course" name="course_title" required placeholder="Ej. Curso piloto sin IA">
+					</div>
+				</div>
+
+				<div class="cap-cb-field">
+					<label for="cap-base-detail">Observación / actividad medida</label>
+					<input type="text" id="cap-base-detail" name="detail" placeholder="Ej. Diseño manual de 3 unidades, 6 lecciones y 2 cuestionarios en Word + carga manual en LearnPress">
+				</div>
+
+				<div class="cap-cb-form-footer">
+					<button type="submit" class="cap-cb-btn cap-cb-btn-primary">Registrar línea base manual</button>
+				</div>
+			</form>
+		</section>
+
+		<!-- Full Audit Log Table -->
+		<section class="cap-cb-card">
+			<div class="cap-cb-card-head">
+				<h3>Historial Detallado de Mediciones</h3>
+				<span class="cap-cb-soft-tag"><?php echo esc_html( count( $records ) . ' registros' ); ?></span>
+			</div>
+
+			<?php if ( empty( $records ) ) : ?>
+				<p class="cap-cb-muted-hint">Aún no hay mediciones registradas. Al guardar un curso, actualizarlo, generar un recurso o añadir una línea base manual, los tiempos aparecerán aquí automáticamente.</p>
+			<?php else : ?>
+				<div class="cap-cb-table-wrap">
+					<table class="cap-cb-table">
+						<thead>
+							<tr>
+								<th>Fecha</th>
+								<th>Modalidad</th>
+								<th>Indicador</th>
+								<th>Curso / Detalle</th>
+								<th>Tiempo</th>
+								<th>Tokens</th>
+								<th></th>
+							</tr>
+						</thead>
+						<tbody>
+							<?php foreach ( $records as $r ) : ?>
+								<?php
+								$is_manual = ( 'manual' === (string) ( $r['mode'] ?? '' ) );
+								$t_slug    = (string) ( $r['task_type'] ?? '' );
+								$t_label   = isset( $task_types[ $t_slug ] ) ? $task_types[ $t_slug ] : $t_slug;
+								$mins      = round( absint( $r['total_seconds'] ?? 0 ) / 60, 2 );
+								$del_url   = wp_nonce_url(
+									add_query_arg(
+										array(
+											'action'    => 'cap_ia_delete_metric',
+											'metric_id' => (string) ( $r['id'] ?? '' ),
+										),
+										admin_url( 'admin-post.php' )
+									),
+									'cap_ia_delete_metric',
+									'nonce'
+								);
+								?>
+								<tr>
+									<td><small><?php echo esc_html( (string) ( $r['timestamp'] ?? '' ) ); ?></small></td>
+									<td>
+										<span class="cap-cb-count-pill <?php echo $is_manual ? 'is-pending' : 'is-approved'; ?>">
+											<?php echo $is_manual ? 'Antes (Manual)' : 'Después (IA)'; ?>
+										</span>
+									</td>
+									<td><?php echo esc_html( $t_label ); ?></td>
+									<td>
+										<strong><?php echo esc_html( (string) ( $r['course_title'] ?? '' ) ); ?></strong><br>
+										<small class="cap-cb-muted"><?php echo esc_html( (string) ( $r['detail'] ?? '' ) ); ?></small>
+									</td>
+									<td><strong><?php echo esc_html( $mins . ' min' ); ?></strong></td>
+									<td><?php echo esc_html( number_format_i18n( absint( $r['tokens'] ?? 0 ) ) ); ?></td>
+									<td>
+										<a href="<?php echo esc_url( $del_url ); ?>" class="cap-cb-del-link" onclick="return confirm('¿Eliminar este registro de métrica?');">Eliminar</a>
+									</td>
+								</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
+				</div>
+			<?php endif; ?>
+		</section>
+		<?php
+	}
+
+	/**
+	 * Render Configuración IA inside the new Course Builder aesthetic.
+	 */
+	private static function render_configuracion_tab( $current, $settings ) {
+		$providers  = Cap_IA_Settings::get_providers();
+		$provider   = (string) $settings['provider'];
+		$models     = isset( $providers[ $provider ]['models'] ) ? $providers[ $provider ]['models'] : $providers['openai']['models'];
+		$masked_key = Cap_IA_Settings::mask_api_key( (string) $settings['api_key'] );
+		$is_updated = isset( $_GET['updated'] ) && '1' === $_GET['updated'];
+		?>
+		<div class="cap-cb-page-head">
+			<div>
+				<h2><?php echo esc_html( $current['title'] ); ?></h2>
+				<p class="cap-cb-page-sub"><?php echo esc_html( $current['subtitle'] ); ?></p>
+			</div>
+		</div>
+
+		<?php if ( $is_updated ) : ?>
+			<div class="cap-cb-alert is-success">
+				<strong>Configuración guardada correctamente.</strong> Puedes usar <em>Probar conexión con la IA</em> para validar el estado del servicio.
+			</div>
+		<?php endif; ?>
+
+		<?php if ( ! current_user_can( 'manage_options' ) ) : ?>
+			<div class="cap-cb-alert is-warning">
+				Solo un usuario con rol <strong>Administrador</strong> puede modificar las credenciales de la API de IA.
+			</div>
+			<?php
+			return;
+		endif;
+		?>
+
+		<section class="cap-cb-card">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="cap-cb-form" id="cap-ia-settings-form">
+				<input type="hidden" name="action" value="cap_ia_save_settings">
+				<?php wp_nonce_field( 'cap_ia_save_settings', 'cap_ia_nonce' ); ?>
+
+				<div class="cap-cb-grid cap-cb-grid-2">
+					<div class="cap-cb-field">
+						<label for="cap-ia-provider">Proveedor de IA Generativa</label>
+						<select id="cap-ia-provider" name="provider">
+							<?php foreach ( $providers as $key => $info ) : ?>
+								<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $provider, $key ); ?>>
+									<?php echo esc_html( $info['label'] ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+					</div>
+
+					<div class="cap-cb-field">
+						<label for="cap-ia-model">Modelo de lenguaje</label>
+						<select id="cap-ia-model" name="model">
+							<?php foreach ( $models as $model_id => $model_label ) : ?>
+								<option value="<?php echo esc_attr( $model_id ); ?>" <?php selected( (string) $settings['model'], $model_id ); ?>>
+									<?php echo esc_html( $model_label ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+					</div>
+				</div>
+
+				<div class="cap-cb-field">
+					<label for="cap-ia-api-key">API Key del proveedor</label>
+					<div class="cap-cb-inline-pair">
+						<input
+							type="password"
+							id="cap-ia-api-key"
+							name="api_key"
+							value=""
+							autocomplete="new-password"
+							placeholder="<?php echo '' !== $masked_key ? esc_attr( 'Clave guardada: ' . $masked_key . ' (déjalo vacío para conservarla)' ) : 'Pega aquí tu API Key (ej. sk-proj-...)'; ?>"
+						>
+						<button type="button" class="cap-cb-btn cap-cb-btn-outline" id="cap-ia-toggle-key">Mostrar</button>
+					</div>
+					<?php if ( '' !== $masked_key ) : ?>
+						<p class="cap-cb-help is-ok">
+							Clave guardada de forma segura: <code><?php echo esc_html( $masked_key ); ?></code>
+							<label class="cap-cb-clear-check">
+								<input type="checkbox" name="clear_api_key" value="1"> Borrar clave
+							</label>
+						</p>
+					<?php endif; ?>
+				</div>
+
+				<div class="cap-cb-grid cap-cb-grid-2">
+					<div class="cap-cb-field">
+						<label for="cap-ia-temperature">Temperatura creativa (0.0 – 1.0)</label>
+						<input type="number" id="cap-ia-temperature" name="temperature" step="0.1" min="0" max="1" value="<?php echo esc_attr( (string) $settings['temperature'] ); ?>">
+					</div>
+
+					<div class="cap-cb-field">
+						<label for="cap-ia-max-tokens">Límite de tokens por solicitud</label>
+						<input type="number" id="cap-ia-max-tokens" name="max_tokens" step="500" min="500" max="16000" value="<?php echo esc_attr( (string) $settings['max_tokens'] ); ?>">
+					</div>
+				</div>
+
+				<div class="cap-cb-field">
+					<label for="cap-ia-context">Lineamientos pedagógicos institucionales (System Prompt)</label>
+					<textarea id="cap-ia-context" name="institutional_ctx" rows="4"><?php echo esc_textarea( (string) $settings['institutional_ctx'] ); ?></textarea>
+				</div>
+
+				<div class="cap-cb-field">
+					<label class="cap-cb-check-box">
+						<input type="checkbox" name="allow_instructors" value="1" <?php checked( 1, (int) $settings['allow_instructors'] ); ?>>
+						<span>
+							<strong>Permitir acceso a Instructores de LearnPress</strong><br>
+							<small>Pueden crear y actualizar borradores con IA, sin acceso a modificar esta pestaña de credenciales.</small>
+						</span>
+					</label>
+				</div>
+
+				<div class="cap-cb-form-footer">
+					<button type="submit" class="cap-cb-btn cap-cb-btn-primary">Guardar Configuración</button>
+					<button type="button" class="cap-cb-btn cap-cb-btn-outline" id="cap-ia-test-btn">
+						<span class="dashicons dashicons-yes-alt"></span>
+						<span>Probar conexión con la IA</span>
+					</button>
+				</div>
+
+				<div id="cap-ia-test-result" class="cap-cb-alert" hidden></div>
+			</form>
+		</section>
+		<?php
+	}
+}

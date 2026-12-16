@@ -1,0 +1,197 @@
+<?php
+/**
+ * Plugin Name:       Capacitamente - Asistente IA para Cursos
+ * Plugin URI:        https://fundacioncapacitamente.com/
+ * Description:       Módulo de Inteligencia Artificial Generativa integrado a LearnPress para apoyar la creación, actualización asistida, recursos educativos y medición de tiempos de cursos en Fundación Capacitamente.
+ * Version:           0.5.1
+ * Author:            Josué Darío Balla Guacho
+ * Requires at least: 6.0
+ * Requires PHP:      7.4
+ * Text Domain:       capacitamente-ia-cursos
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+define( 'CAP_IA_VERSION', '0.5.1' );
+define( 'CAP_IA_PLUGIN_FILE', __FILE__ );
+define( 'CAP_IA_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
+define( 'CAP_IA_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
+define( 'CAP_IA_MENU_SLUG', 'capacitamente-ia-cursos' );
+
+require_once CAP_IA_PLUGIN_DIR . 'includes/class-settings.php';
+require_once CAP_IA_PLUGIN_DIR . 'includes/class-metrics-logger.php';
+require_once CAP_IA_PLUGIN_DIR . 'includes/class-ai-client.php';
+require_once CAP_IA_PLUGIN_DIR . 'includes/class-course-generator.php';
+require_once CAP_IA_PLUGIN_DIR . 'includes/class-learnpress-saver.php';
+require_once CAP_IA_PLUGIN_DIR . 'includes/class-course-updater.php';
+require_once CAP_IA_PLUGIN_DIR . 'includes/class-resources-generator.php';
+require_once CAP_IA_PLUGIN_DIR . 'includes/class-admin-page.php';
+require_once CAP_IA_PLUGIN_DIR . 'includes/class-github-updater.php';
+
+Cap_IA_Metrics_Logger::init();
+Cap_IA_Course_Generator::init();
+Cap_IA_LearnPress_Saver::init();
+Cap_IA_Course_Updater::init();
+Cap_IA_Resources_Generator::init();
+Cap_IA_GitHub_Updater::init();
+
+/**
+ * Determine whether current user can access the AI Courses module.
+ */
+function cap_ia_user_can_access() {
+	if ( current_user_can( 'manage_options' ) ) {
+		return true;
+	}
+
+	if ( ! empty( Cap_IA_Settings::get( 'allow_instructors' ) ) && current_user_can( 'edit_lp_courses' ) ) {
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * Capability string for menu registration.
+ */
+function cap_ia_required_capability() {
+	if ( current_user_can( 'manage_options' ) ) {
+		return 'manage_options';
+	}
+	if ( ! empty( Cap_IA_Settings::get( 'allow_instructors' ) ) && current_user_can( 'edit_lp_courses' ) ) {
+		return 'edit_lp_courses';
+	}
+	return 'manage_options';
+}
+
+/**
+ * Register submenu inside LearnPress (or top-level fallback if LearnPress menu is not found).
+ */
+function cap_ia_register_admin_menu() {
+	global $menu;
+
+	$capability        = cap_ia_required_capability();
+	$learnpress_exists = false;
+
+	if ( is_array( $menu ) ) {
+		foreach ( $menu as $item ) {
+			if ( isset( $item[2] ) && 'learn_press' === $item[2] ) {
+				$learnpress_exists = true;
+				break;
+			}
+		}
+	}
+
+	if ( $learnpress_exists ) {
+		add_submenu_page(
+			'learn_press',
+			'Asistente IA Cursos',
+			'Asistente IA Cursos',
+			$capability,
+			CAP_IA_MENU_SLUG,
+			array( 'Cap_IA_Admin_Page', 'render' )
+		);
+	} else {
+		add_menu_page(
+			'Asistente IA Cursos',
+			'Asistente IA Cursos',
+			$capability,
+			CAP_IA_MENU_SLUG,
+			array( 'Cap_IA_Admin_Page', 'render' ),
+			'dashicons-superhero-alt',
+			58
+		);
+	}
+}
+add_action( 'admin_menu', 'cap_ia_register_admin_menu', 99 );
+
+/**
+ * Add quick-access button to the WordPress Admin Bar (visible only to Admins / allowed Instructors).
+ */
+function cap_ia_register_admin_bar_button( $wp_admin_bar ) {
+	if ( ! is_user_logged_in() || ! cap_ia_user_can_access() ) {
+		return;
+	}
+
+	$wp_admin_bar->add_node(
+		array(
+			'id'    => 'cap-ia-cursos-btn',
+			'title' => '<span class="ab-icon dashicons dashicons-superhero-alt" style="margin-top:2px;"></span><span class="ab-label">Asistente IA Cursos</span>',
+			'href'  => admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG ),
+			'meta'  => array(
+				'title' => 'Abrir el módulo Asistente IA para creación y gestión de cursos',
+				'class' => 'cap-ia-admin-bar-node',
+			),
+		)
+	);
+}
+add_action( 'admin_bar_menu', 'cap_ia_register_admin_bar_button', 85 );
+
+/**
+ * Add contextual "Actualizar con IA" row action on LearnPress courses list.
+ */
+function cap_ia_course_row_action( $actions, $post ) {
+	if ( ! isset( $post->post_type ) || 'lp_course' !== $post->post_type ) {
+		return $actions;
+	}
+
+	if ( ! cap_ia_user_can_access() ) {
+		return $actions;
+	}
+
+	$url = add_query_arg(
+		array(
+			'page'      => CAP_IA_MENU_SLUG,
+			'tab'       => 'actualizar',
+			'course_id' => absint( $post->ID ),
+		),
+		admin_url( 'admin.php' )
+	);
+
+	$actions['cap_ia_update'] = '<a href="' . esc_url( $url ) . '">Actualizar con IA</a>';
+
+	return $actions;
+}
+add_filter( 'post_row_actions', 'cap_ia_course_row_action', 20, 2 );
+
+/**
+ * Register settings save handler and AJAX endpoints.
+ */
+add_action( 'admin_post_cap_ia_save_settings', array( 'Cap_IA_Settings', 'handle_save' ) );
+add_action( 'wp_ajax_cap_ia_test_connection', array( 'Cap_IA_Client', 'handle_ajax_test_connection' ) );
+
+/**
+ * Enqueue module styles and scripts strictly on our plugin admin page.
+ */
+function cap_ia_enqueue_admin_assets( $hook_suffix ) {
+	if ( false === strpos( (string) $hook_suffix, CAP_IA_MENU_SLUG ) ) {
+		return;
+	}
+
+	wp_enqueue_style(
+		'cap-ia-admin-css',
+		CAP_IA_PLUGIN_URL . 'assets/css/admin.css',
+		array(),
+		CAP_IA_VERSION
+	);
+
+	wp_enqueue_script(
+		'cap-ia-admin-js',
+		CAP_IA_PLUGIN_URL . 'assets/js/admin.js',
+		array(),
+		CAP_IA_VERSION,
+		true
+	);
+
+	wp_localize_script(
+		'cap-ia-admin-js',
+		'capIaAdmin',
+		array(
+			'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
+			'nonce'     => wp_create_nonce( 'cap_ia_ajax_nonce' ),
+			'providers' => Cap_IA_Settings::get_providers(),
+			'hasApiKey' => '' !== trim( (string) Cap_IA_Settings::get( 'api_key' ) ),
+			'configUrl' => admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=configuracion' ),
+		)
+	);
+}
+add_action( 'admin_enqueue_scripts', 'cap_ia_enqueue_admin_assets' );

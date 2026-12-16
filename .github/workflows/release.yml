@@ -1,0 +1,58 @@
+name: Build & Publish WordPress Plugin Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.5.1)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Package clean WordPress plugin ZIP
+        run: |
+          mkdir -p build/capacitamente-ia-cursos
+          rsync -av \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.gitignore' \
+            --exclude='build' \
+            --exclude='dist' \
+            --exclude='scripts' \
+            --exclude='*.zip' \
+            ./ build/capacitamente-ia-cursos/
+          cd build
+          zip -r ../capacitamente-ia-cursos.zip capacitamente-ia-cursos
+
+      - name: Publish GitHub Release with plugin ZIP
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" capacitamente-ia-cursos.zip --clobber
+          else
+            gh release create "$TAG" capacitamente-ia-cursos.zip \
+              --title "Capacitamente IA Cursos $TAG" \
+              --generate-notes
+          fi
