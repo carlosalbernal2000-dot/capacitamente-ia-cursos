@@ -95,6 +95,7 @@ class Cap_IA_Course_Generator {
 			$types_csv = implode( ', ', $selected_types );
 			$quiz_spec = '"evaluacion": { "titulo": "Evaluación de la Unidad X", "instrucciones": "Instrucciones breves", "preguntas": [ ' . implode( ', ', $examples_list ) . ' ] }';
 			$quiz_rule = "Cada unidad DEBE incluir una evaluación (cuestionario) con exactamente {$quiz_num_pregs} preguntas distribuidas entre los tipos seleccionados: [{$types_csv}]. " .
+				"REGLA PEDAGÓGICA OBLIGATORIA: Todas las preguntas de la evaluación de cada unidad DEBEN nacer directamente de los conceptos, explicaciones y puntos clave desarrollados en las secciones_teoricas de las lecciones de esa misma unidad (ninguna pregunta sobre temas que no se hayan enseñado en la teoría). " .
 				"Cada pregunta DEBE incluir el campo \"tipo\" usando EXACTAMENTE uno de esos tipos y respetar su estructura JSON correspondiente. " .
 				"Para fill_in_blanks usa llaves dobles {{palabra}} dentro de texto_con_espacios (2 espacios máximo con palabras cortas y exactas). " .
 				"Para matching_blanks usa relaciones cortas y claras (1-3 palabras) en cada par.";
@@ -103,22 +104,33 @@ class Cap_IA_Course_Generator {
 			$quiz_rule = "Establece evaluacion en null en todas las unidades.";
 		}
 
-		$user_prompt = "Genera una propuesta completa de curso e-learning con los siguientes parámetros:\n" .
+		$user_prompt = "Genera una propuesta completa y altamente didáctica de curso e-learning en formato de aprendizaje progresivo en cascada con los siguientes parámetros:\n" .
 			"- Tema: {$tema}\n" .
 			"- Duración estimada: {$duracion_num} {$allowed_units[ $duracion_unit ]}\n" .
 			"- Público objetivo: {$publico}\n" .
 			"- Nivel: {$nivel_texto}\n" .
-			"- Número exacto de unidades (secciones): {$num_unidades}\n" .
+			"- Número exacto de unidades (módulos): {$num_unidades}\n" .
 			"- Número exacto de lecciones por unidad: {$lecciones_u}\n" .
 			( '' !== $notas_extra ? "- Instrucciones adicionales del especialista: {$notas_extra}\n" : '' ) .
-			"\nREGLAS:\n" .
-			"1. Genera exactamente {$num_unidades} unidades, cada una con exactamente {$lecciones_u} lecciones educativas bien desarrolladas (mínimo 2 párrafos sustanciales y aplicables por lección) y una actividad práctica concreta por lección.\n" .
-			"2. {$quiz_rule}\n" .
-			"3. Devuelve EXACTAMENTE esta estructura JSON:\n" .
+			"\nREGLAS DE DISEÑO DIDÁCTICO (OBLIGATORIAS):\n" .
+			"1. En \"general\", además de la ficha del curso, redacta una \"presentacion\" motivadora con bienvenida, metodología de estudio en cascada y qué logrará el estudiante al finalizar.\n" .
+			"2. Genera exactamente {$num_unidades} unidades, cada una con exactamente {$lecciones_u} lecciones completas y profesionales.\n" .
+			"3. CADA LECCIÓN debe diseñarse como un recorrido en cascada con:\n" .
+			"   - \"introduccion\": Introducción didáctica atractiva (2 párrafos cortos) que despierte interés, conecte con un caso real y explique qué dominará el estudiante.\n" .
+			"   - \"secciones_teoricas\": Exactamente 3 partes teóricas progresivas numeradas (ej. para Unidad 1 Lección 1: códigos \"1.1.1\", \"1.1.2\", \"1.1.3\"; o \"1.1\", \"1.2\", \"1.3\" según corresponda). Cada parte teórica debe tener \"codigo\", \"titulo\", \"contenido\" (explicación sustancial, clara, didáctica con ejemplo concreto, 2 párrafos) y \"punto_clave\" (idea esencial o regla clave que se evaluará después).\n" .
+			"   - \"prompt_visual\": Breve descripción visual (1 frase concreta) de una ilustración educativa sin texto ideal para acompañar esta lección.\n" .
+			"   - \"actividad\": Actividad práctica concreta, paso a paso, para aplicar lo aprendido.\n" .
+			"4. {$quiz_rule}\n" .
+			"5. Devuelve EXACTAMENTE esta estructura JSON:\n" .
 			"{\n" .
 			"  \"general\": {\n" .
 			"    \"nombre\": \"Título atractivo y claro del curso\",\n" .
 			"    \"descripcion\": \"Descripción completa del curso en 2-3 párrafos\",\n" .
+			"    \"presentacion\": {\n" .
+			"      \"bienvenida\": \"Mensaje cercano y motivador de bienvenida al curso\",\n" .
+			"      \"metodologia\": \"Cómo avanzar en cascada: leer cada sección, aplicar la práctica y aprobar cada módulo para desbloquear el siguiente\",\n" .
+			"      \"que_lograras\": \"Resultado tangible y certificación que obtendrá el estudiante al completar el curso\"\n" .
+			"    },\n" .
 			"    \"objetivos\": [\"Objetivo 1\", \"Objetivo 2\", \"Objetivo 3\", \"Objetivo 4\"],\n" .
 			"    \"competencias\": [\"Competencia 1\", \"Competencia 2\", \"Competencia 3\"],\n" .
 			"    \"requisitos\": [\"Requisito 1\", \"Requisito 2\"],\n" .
@@ -134,7 +146,13 @@ class Cap_IA_Course_Generator {
 			"        {\n" .
 			"          \"titulo\": \"Lección 1.1: ...\",\n" .
 			"          \"duracion_min\": 25,\n" .
-			"          \"contenido\": \"Contenido educativo detallado en texto claro con subtítulos o viñetas si ayuda\",\n" .
+			"          \"introduccion\": \"Introducción didáctica que motiva y contextualiza la lección...\",\n" .
+			"          \"prompt_visual\": \"Escena educativa clara y visual relacionada con la lección...\",\n" .
+			"          \"secciones_teoricas\": [\n" .
+			"            {\"codigo\": \"1.1\", \"titulo\": \"Concepto fundamental...\", \"contenido\": \"Desarrollo teórico claro con ejemplo real...\", \"punto_clave\": \"Idea esencial para recordar y evaluar\"},\n" .
+			"            {\"codigo\": \"1.2\", \"titulo\": \"Componentes o funcionamiento...\", \"contenido\": \"Explicación detallada paso a paso...\", \"punto_clave\": \"Idea clave 2\"},\n" .
+			"            {\"codigo\": \"1.3\", \"titulo\": \"Aplicación práctica y buenas prácticas...\", \"contenido\": \"Cómo aplicarlo en casos reales...\", \"punto_clave\": \"Idea clave 3\"}\n" .
+			"          ],\n" .
 			"          \"actividad\": \"Actividad práctica específica para aplicar lo aprendido\"\n" .
 			"        }\n" .
 			"      ],\n" .
@@ -144,9 +162,11 @@ class Cap_IA_Course_Generator {
 			"}";
 
 		$configured_tokens = (int) Cap_IA_Settings::get( 'max_tokens' );
-		$estimated_tokens  = $con_quiz ? ( 6000 + ( $num_unidades * $quiz_num_pregs * 190 ) ) : 6000;
+		$lesson_tokens     = $num_unidades * $lecciones_u * 650;
+		$quiz_tokens       = $con_quiz ? ( $num_unidades * $quiz_num_pregs * 190 ) : 0;
+		$estimated_tokens  = 2500 + $lesson_tokens + $quiz_tokens;
 		$max_tokens        = min( 16000, max( $configured_tokens, $estimated_tokens ) );
-		$req_timeout       = ( $con_quiz && ( $num_unidades * $quiz_num_pregs ) > 12 ) ? 180 : 120;
+		$req_timeout       = ( $num_unidades * $lecciones_u >= 6 || ( $con_quiz && ( $num_unidades * $quiz_num_pregs ) > 10 ) ) ? 180 : 140;
 
 		$result = Cap_IA_Client::generate(
 			$system_prompt,
@@ -211,13 +231,13 @@ class Cap_IA_Course_Generator {
 				( '' !== $instruccion ? "Indicación del especialista: {$instruccion}\n" : "Haz la propuesta más clara, atractiva y pedagógica.\n" ) .
 				"Versión anterior de referencia:\n{$current_raw}\n\n" .
 				"Devuelve EXACTAMENTE este JSON:\n" .
-				'{"nombre":"...","descripcion":"...","objetivos":["..."],"competencias":["..."],"requisitos":["..."],"audiencia":["..."],"caracteristicas_clave":["..."],"faqs":[{"pregunta":"...","respuesta":"..."}]}';
+				'{"nombre":"...","descripcion":"...","presentacion":{"bienvenida":"...","metodologia":"...","que_lograras":"..."},"objetivos":["..."],"competencias":["..."],"requisitos":["..."],"audiencia":["..."],"caracteristicas_clave":["..."],"faqs":[{"pregunta":"...","respuesta":"..."}]}';
 		} else {
 			$unit_index  = isset( $_POST['unit_index'] ) ? absint( $_POST['unit_index'] ) + 1 : 1;
 			$user_prompt = "Regenera y mejora ÚNICAMENTE la Unidad {$unit_index} del curso sobre '{$tema}' (Público: {$publico}, Nivel: {$nivel}).\n" .
-				( '' !== $instruccion ? "Indicación del especialista: {$instruccion}\n" : "Mejora la profundidad educativa, la actividad práctica y la retroalimentación.\n" ) .
+				( '' !== $instruccion ? "Indicación del especialista: {$instruccion}\n" : "Mejora la introducción didáctica, profundiza las 3 secciones teóricas con ejemplos claros y asegura que las preguntas de la evaluación nazcan directamente de la teoría.\n" ) .
 				"Versión anterior de la unidad:\n{$current_raw}\n\n" .
-				"Conserva exactamente la misma estructura JSON de unidad (titulo, descripcion, lecciones[{titulo, duracion_min, contenido, actividad}], evaluacion{titulo, instrucciones, preguntas[{enunciado, opciones, indice_correcta, retroalimentacion}]} o null si no tenía evaluación).";
+				"Conserva exactamente la misma estructura JSON de unidad (titulo, descripcion, lecciones[{titulo, duracion_min, introduccion, prompt_visual, secciones_teoricas[{codigo, titulo, contenido, punto_clave}], actividad}], evaluacion{titulo, instrucciones, preguntas[...]} o null si no tenía evaluación).";
 		}
 
 		$result = Cap_IA_Client::generate(
@@ -225,8 +245,8 @@ class Cap_IA_Course_Generator {
 			$user_prompt,
 			array(
 				'json_mode'  => true,
-				'max_tokens' => 3500,
-				'timeout'    => 90,
+				'max_tokens' => 6500,
+				'timeout'    => 120,
 			)
 		);
 
@@ -254,7 +274,7 @@ class Cap_IA_Course_Generator {
 	 * @param string $raw Raw model response.
 	 * @return array<string, mixed>|null
 	 */
-	private static function decode_ai_json( $raw ) {
+	public static function decode_ai_json( $raw ) {
 		$raw = trim( (string) $raw );
 		if ( preg_match( '/```(?:json)?\s*(\{.*\})\s*```/s', $raw, $m ) ) {
 			$raw = $m[1];

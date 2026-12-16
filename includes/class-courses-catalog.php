@@ -210,6 +210,8 @@ class Cap_IA_Courses_Catalog {
 				'status_label'   => self::format_status_label( $status ),
 				'schedule_state' => (string) $schedule_info['state'],
 				'schedule_label' => (string) $schedule_info['label'],
+				'is_cascade'     => '1' === (string) get_post_meta( $cid, '_cap_ia_cascade_enabled', true ),
+				'is_sequential'  => '1' === (string) get_post_meta( $cid, '_cap_ia_sequential', true ),
 				'can_edit'       => current_user_can( 'edit_post', $cid ),
 				'can_delete'     => current_user_can( 'delete_post', $cid ),
 				'modified_ts'    => (int) strtotime( (string) $p->post_modified ),

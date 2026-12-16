@@ -381,6 +381,14 @@ class Cap_IA_Admin_Page {
 						<input type="checkbox" id="cap-auto-cover" name="auto_cover" value="1" checked>
 						<span>Generar automáticamente una portada referente al curso con IA (luego podrás cambiarla manualmente o generar alternativas)</span>
 					</label>
+					<label class="cap-cb-check-label" style="margin-top:6px;">
+						<input type="checkbox" id="cap-cascade-sequential" name="modo_cascada_secuencial" value="1" checked>
+						<span><strong>Experiencia didáctica en cascada + bloqueo secuencial obligatorio</strong> (Presentación → Introducción → 1.1, 1.2, 1.3 → Módulo siguiente al completar el anterior)</span>
+					</label>
+					<label class="cap-cb-check-label" style="margin-top:6px;">
+						<input type="checkbox" id="cap-auto-lesson-images" name="auto_lesson_images" value="1">
+						<span>Generar automáticamente ilustraciones educativas con IA para cada lección (también podrás generarlas o subirlas individualmente en el paso 2)</span>
+					</label>
 				</div>
 
 				<!-- Subpanel: Configuración Avanzada de Evaluaciones y Tipos de Preguntas -->
@@ -780,6 +788,59 @@ class Cap_IA_Admin_Page {
 						<button type="button" class="cap-cb-btn cap-cat-btn-danger cap-cb-btn-sm" id="cap-cat-del-confirm">
 							<span class="dashicons dashicons-trash"></span>
 							<span>Eliminar ahora</span>
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- 1-Click Transform to Didactic Cascade Modal -->
+		<div id="cap-cat-cascade-modal" class="cap-cat-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cap-cat-casc-title">
+			<div class="cap-cat-modal-backdrop" data-close-casc-modal="1"></div>
+			<div class="cap-cat-modal-dialog" style="max-width:560px;">
+				<button type="button" class="cap-cat-modal-close" data-close-casc-modal="1" aria-label="Cerrar">
+					<span class="dashicons dashicons-no-alt"></span>
+				</button>
+				<div class="cap-stu-modal-hero" style="background:linear-gradient(135deg,#4f46e5 0%,#0891b2 100%);">
+					<div class="cap-stu-avatar is-lg" style="background:rgba(255,255,255,0.2);"><span class="dashicons dashicons-superhero-alt"></span></div>
+					<div>
+						<h3 id="cap-cat-casc-title">Transformar a Curso Didáctico en Cascada</h3>
+						<div class="cap-stu-modal-hero-meta" id="cap-cat-casc-subtitle">Enriquece cada lección con IA, partes teóricas numeradas e imágenes</div>
+					</div>
+				</div>
+				<div class="cap-cat-modal-content">
+					<p class="cap-cb-muted" style="margin-top:0;">
+						La IA transformará las lecciones de este curso al recorrido interactivo en cascada (<strong>Presentación → Introducción → 1.1, 1.2, 1.3 → Práctica</strong>), alineando la teoría con las preguntas de evaluación existentes.
+					</p>
+					<div style="display:flex;flex-direction:column;gap:8px;margin:12px 0;">
+						<label class="cap-cb-check-label">
+							<input type="checkbox" id="cap-casc-add-pres" value="1" checked>
+							<span>Crear <strong>Módulo 0: Presentación e Introducción al Curso</strong> (si aún no existe)</span>
+						</label>
+						<label class="cap-cb-check-label">
+							<input type="checkbox" id="cap-casc-sequential" value="1" checked>
+							<span>Activar <strong>bloqueo secuencial obligatorio</strong> entre lecciones y módulos</span>
+						</label>
+						<label class="cap-cb-check-label">
+							<input type="checkbox" id="cap-casc-with-images" value="1" checked>
+							<span>Generar también una <strong>ilustración educativa con IA</strong> para cada lección</span>
+						</label>
+					</div>
+					<div class="cap-cascade-progress-box" id="cap-casc-progress-box" hidden>
+						<div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:6px;">
+							<span id="cap-casc-progress-label">Preparando curso...</span>
+							<span id="cap-casc-progress-pct">0%</span>
+						</div>
+						<div class="cap-stu-prog-track"><div class="cap-stu-prog-fill" id="cap-casc-progress-fill" style="width:0%;"></div></div>
+						<div id="cap-casc-progress-log" class="cap-cascade-progress-log"></div>
+					</div>
+					<div id="cap-casc-result" class="cap-cb-alert is-success" hidden></div>
+					<div class="cap-cat-modal-actions" style="margin-top:14px;">
+						<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-close-casc-modal="1">Cerrar</button>
+						<a href="#" id="cap-casc-open-course" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" target="_blank" rel="noopener" hidden>Abrir curso en vivo ↗</a>
+						<button type="button" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm" id="cap-casc-run-btn">
+							<span class="dashicons dashicons-superhero-alt"></span>
+							<span>Transformar ahora con IA</span>
 						</button>
 					</div>
 				</div>

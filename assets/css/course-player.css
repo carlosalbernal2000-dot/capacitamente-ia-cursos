@@ -1,0 +1,815 @@
+/* ==========================================================================
+   Capacitamente IA — Interactive Cascade Lesson Player & Sequential Lock
+   Compatible with LearnPress 4.5+ & Course Builder 3.7+
+   ========================================================================== */
+
+:root {
+	--cap-p-indigo: #4f46e5;
+	--cap-p-indigo-dark: #3730a3;
+	--cap-p-cyan: #0891b2;
+	--cap-p-emerald: #059669;
+	--cap-p-amber: #d97706;
+	--cap-p-slate-900: #0f172a;
+	--cap-p-slate-700: #334155;
+	--cap-p-slate-500: #64748b;
+	--cap-p-border: #e2e8f0;
+	--cap-p-surface: #ffffff;
+	--cap-p-soft: #f8fafc;
+}
+
+/* ---------- Course Overview Route Banner ---------- */
+.cap-ov-route {
+	margin: 0 0 24px;
+	padding: 18px 20px;
+	border-radius: 16px;
+	background: linear-gradient(135deg, #f5f3ff 0%, #ecfeff 100%);
+	border: 1px solid #c7d2fe;
+	box-shadow: 0 6px 20px rgba(79, 70, 229, 0.06);
+}
+
+.cap-ov-route-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+	margin-bottom: 14px;
+	color: var(--cap-p-slate-900);
+	font-size: 15px;
+}
+
+.cap-ov-route-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 4px 10px;
+	border-radius: 999px;
+	background: var(--cap-p-indigo);
+	color: #fff;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.03em;
+	text-transform: uppercase;
+}
+
+.cap-ov-route-steps {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+	gap: 10px;
+}
+
+.cap-ov-route-step {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 12px;
+	border-radius: 12px;
+	background: rgba(255, 255, 255, 0.9);
+	border: 1px solid rgba(199, 210, 254, 0.7);
+}
+
+.cap-ov-route-step strong {
+	display: block;
+	font-size: 13px;
+	color: var(--cap-p-slate-900);
+	line-height: 1.3;
+}
+
+.cap-ov-route-step small {
+	display: block;
+	font-size: 11.5px;
+	color: var(--cap-p-slate-500);
+	margin-top: 2px;
+}
+
+.cap-ov-num {
+	flex: 0 0 26px;
+	width: 26px;
+	height: 26px;
+	border-radius: 999px;
+	background: linear-gradient(135deg, var(--cap-p-indigo), var(--cap-p-cyan));
+	color: #fff;
+	font-size: 12px;
+	font-weight: 800;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+/* ---------- Admin Preview Toggle Bar ---------- */
+.cap-admin-preview-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin: 0 0 18px;
+	padding: 10px 14px;
+	border-radius: 12px;
+	background: #fefce8;
+	border: 1px solid #fde047;
+	color: #713f12;
+	font-size: 13px;
+}
+
+.cap-admin-preview-bar.is-unlocked {
+	background: #ecfdf5;
+	border-color: #6ee7b7;
+	color: #065f46;
+}
+
+.cap-admin-preview-btn {
+	border: none;
+	border-radius: 8px;
+	padding: 6px 12px;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	background: var(--cap-p-slate-900);
+	color: #fff;
+	transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.cap-admin-preview-btn:hover {
+	opacity: 0.9;
+	transform: translateY(-1px);
+}
+
+/* ---------- Cascade Top Progress Rail ---------- */
+.cap-cascade-rail {
+	position: sticky;
+	top: 10px;
+	z-index: 25;
+	margin: 0 0 22px;
+	padding: 14px 18px;
+	border-radius: 16px;
+	background: rgba(255, 255, 255, 0.96);
+	backdrop-filter: blur(8px);
+	border: 1px solid var(--cap-p-border);
+	box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+}
+
+.cap-cascade-rail-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 10px;
+	font-size: 13px;
+}
+
+.cap-cascade-rail-title {
+	font-weight: 700;
+	color: var(--cap-p-slate-900);
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.cap-cascade-rail-pct {
+	font-weight: 800;
+	color: var(--cap-p-indigo);
+	background: #eef2ff;
+	padding: 3px 10px;
+	border-radius: 999px;
+	font-size: 12px;
+}
+
+.cap-cascade-rail-pct.is-done {
+	background: #d1fae5;
+	color: var(--cap-p-emerald);
+}
+
+.cap-cascade-bar-track {
+	height: 8px;
+	border-radius: 999px;
+	background: #e2e8f0;
+	overflow: hidden;
+	margin-bottom: 12px;
+}
+
+.cap-cascade-bar-fill {
+	height: 100%;
+	width: 0%;
+	border-radius: 999px;
+	background: linear-gradient(90deg, var(--cap-p-indigo), var(--cap-p-cyan));
+	transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cap-cascade-bar-fill.is-done {
+	background: linear-gradient(90deg, #10b981, #059669);
+}
+
+.cap-cascade-pills {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.cap-cascade-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 11px;
+	border-radius: 999px;
+	border: 1px solid var(--cap-p-border);
+	background: #f8fafc;
+	color: var(--cap-p-slate-500);
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.2s ease;
+}
+
+.cap-cascade-pill.is-done {
+	background: #ecfdf5;
+	border-color: #6ee7b7;
+	color: #047857;
+}
+
+.cap-cascade-pill.is-active {
+	background: #eef2ff;
+	border-color: var(--cap-p-indigo);
+	color: var(--cap-p-indigo-dark);
+	box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+}
+
+.cap-cascade-pill.is-locked {
+	opacity: 0.65;
+	cursor: not-allowed;
+}
+
+/* ---------- Cascade Vertical Timeline & Cards ---------- */
+.cap-cascade-lesson {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	margin: 12px 0 28px;
+	padding-left: 24px;
+}
+
+.cap-cascade-lesson::before {
+	content: "";
+	position: absolute;
+	left: 8px;
+	top: 22px;
+	bottom: 22px;
+	width: 3px;
+	border-radius: 999px;
+	background: linear-gradient(180deg, #c7d2fe 0%, #bae6fd 100%);
+}
+
+.cap-step {
+	position: relative;
+	background: var(--cap-p-surface);
+	border: 1px solid var(--cap-p-border);
+	border-radius: 18px;
+	padding: 22px 24px;
+	box-shadow: 0 6px 22px rgba(15, 23, 42, 0.05);
+	transition: border-color 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease, transform 0.25s ease;
+}
+
+.cap-step::before {
+	content: "";
+	position: absolute;
+	left: -23px;
+	top: 26px;
+	width: 15px;
+	height: 15px;
+	border-radius: 999px;
+	background: #fff;
+	border: 3px solid #cbd5e1;
+	z-index: 2;
+	transition: all 0.25s ease;
+}
+
+.cap-step.is-active {
+	border-color: #818cf8;
+	box-shadow: 0 12px 32px rgba(79, 70, 229, 0.12);
+}
+
+.cap-step.is-active::before {
+	border-color: var(--cap-p-indigo);
+	background: var(--cap-p-indigo);
+	box-shadow: 0 0 0 5px rgba(79, 70, 229, 0.18);
+}
+
+.cap-step.is-done {
+	border-color: #a7f3d0;
+}
+
+.cap-step.is-done::before {
+	border-color: var(--cap-p-emerald);
+	background: var(--cap-p-emerald);
+}
+
+.cap-step.is-just-revealed {
+	animation: capCascadeReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes capCascadeReveal {
+	from {
+		opacity: 0;
+		transform: translateY(16px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+/* Locked future card inside lesson */
+.cap-step.is-locked {
+	background: #f8fafc;
+	border-style: dashed;
+	border-color: #cbd5e1;
+	box-shadow: none;
+	padding: 16px 22px;
+	opacity: 0.78;
+}
+
+.cap-step.is-locked .cap-step-body,
+.cap-step.is-locked .cap-step-footer {
+	display: none !important;
+}
+
+.cap-step-lock-banner {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+	font-size: 12.5px;
+	color: var(--cap-p-slate-500);
+	font-weight: 500;
+}
+
+/* Step Header */
+.cap-step-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin-bottom: 14px;
+}
+
+.cap-step.is-locked .cap-step-head {
+	margin-bottom: 0;
+}
+
+.cap-step-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 4px 12px;
+	border-radius: 999px;
+	background: #eef2ff;
+	color: var(--cap-p-indigo-dark);
+	font-size: 12px;
+	font-weight: 800;
+	letter-spacing: 0.02em;
+}
+
+.cap-step-badge.is-hero {
+	background: linear-gradient(135deg, var(--cap-p-indigo), var(--cap-p-cyan));
+	color: #fff;
+}
+
+.cap-step-badge.is-intro {
+	background: #e0f2fe;
+	color: #0369a1;
+}
+
+.cap-step-badge.is-activity {
+	background: #fef3c7;
+	color: #92400e;
+}
+
+.cap-step-status-tag {
+	margin-left: auto;
+	font-size: 11.5px;
+	font-weight: 700;
+	padding: 3px 10px;
+	border-radius: 999px;
+}
+
+.cap-step-status-tag.is-done {
+	background: #d1fae5;
+	color: #065f46;
+}
+
+.cap-step-status-tag.is-active {
+	background: #eef2ff;
+	color: var(--cap-p-indigo);
+}
+
+.cap-step-status-tag.is-locked {
+	background: #e2e8f0;
+	color: #475569;
+}
+
+.cap-step-title {
+	margin: 0 !important;
+	font-size: 19px !important;
+	font-weight: 800 !important;
+	color: var(--cap-p-slate-900) !important;
+	line-height: 1.3 !important;
+}
+
+/* Step Body Typography & Visuals */
+.cap-step-body {
+	color: var(--cap-p-slate-700);
+	font-size: 15.5px;
+	line-height: 1.72;
+}
+
+.cap-step-body p {
+	margin: 0 0 14px;
+}
+
+.cap-step-body p:last-child {
+	margin-bottom: 0;
+}
+
+.cap-step-figure {
+	margin: 0 0 18px !important;
+	border-radius: 14px;
+	overflow: hidden;
+	border: 1px solid var(--cap-p-border);
+	background: #0f172a;
+	box-shadow: 0 10px 26px rgba(15, 23, 42, 0.1);
+}
+
+.cap-step-figure img {
+	display: block;
+	width: 100%;
+	max-height: 360px;
+	object-fit: cover;
+}
+
+.cap-step-visual-banner {
+	margin: 0 0 18px;
+	padding: 20px 22px;
+	border-radius: 14px;
+	background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #0e7490 100%);
+	color: #fff;
+}
+
+.cap-visual-kicker {
+	display: inline-block;
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.16);
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	margin-bottom: 8px;
+}
+
+.cap-step-visual-banner strong {
+	display: block;
+	font-size: 18px;
+	line-height: 1.35;
+}
+
+.cap-meta-pills {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 16px;
+}
+
+.cap-meta-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 5px 12px;
+	border-radius: 999px;
+	background: #f1f5f9;
+	border: 1px solid #e2e8f0;
+	color: var(--cap-p-slate-900);
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.cap-step-subbox {
+	margin-top: 14px;
+	padding: 14px 16px;
+	border-radius: 12px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+}
+
+.cap-step-subbox > strong {
+	display: block;
+	margin-bottom: 6px;
+	color: var(--cap-p-slate-900);
+	font-size: 14px;
+}
+
+.cap-roadmap-box {
+	margin-top: 16px;
+	padding: 14px 16px;
+	border-radius: 12px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+}
+
+.cap-roadmap-label {
+	display: block;
+	font-size: 12px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--cap-p-slate-500);
+	margin-bottom: 10px;
+}
+
+.cap-roadmap-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.cap-roadmap-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 11px;
+	border-radius: 10px;
+	background: #fff;
+	border: 1px solid #cbd5e1;
+	font-size: 12.5px;
+	color: var(--cap-p-slate-700);
+}
+
+.cap-roadmap-chip strong {
+	color: var(--cap-p-indigo);
+}
+
+.cap-key-callout {
+	margin-top: 16px;
+	padding: 14px 16px;
+	border-radius: 12px;
+	background: linear-gradient(135deg, #eef2ff 0%, #f0f9ff 100%);
+	border-left: 4px solid var(--cap-p-indigo);
+	color: #1e293b;
+	font-size: 14.5px;
+	line-height: 1.55;
+}
+
+.cap-activity-card {
+	padding: 16px 18px;
+	border-radius: 12px;
+	background: #fffbeb;
+	border: 1px solid #fde68a;
+	border-left: 4px solid var(--cap-p-amber);
+	color: #451a03;
+}
+
+.cap-pres-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 14px;
+}
+
+.cap-pres-card {
+	padding: 16px 18px;
+	border-radius: 14px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+}
+
+.cap-pres-card h4 {
+	margin: 0 0 10px !important;
+	font-size: 15px !important;
+	font-weight: 800 !important;
+	color: var(--cap-p-slate-900) !important;
+}
+
+.cap-pres-card ul {
+	margin: 0;
+	padding-left: 18px;
+}
+
+.cap-pres-card li {
+	margin-bottom: 6px;
+	font-size: 14px;
+}
+
+.cap-method-strip {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+	gap: 10px;
+	margin-bottom: 16px;
+}
+
+.cap-method-node {
+	padding: 12px;
+	border-radius: 12px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	text-align: center;
+}
+
+.cap-method-node span {
+	display: inline-flex;
+	width: 26px;
+	height: 26px;
+	border-radius: 999px;
+	background: var(--cap-p-indigo);
+	color: #fff;
+	font-size: 12px;
+	font-weight: 800;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 6px;
+}
+
+.cap-method-node strong {
+	display: block;
+	font-size: 13px;
+	color: var(--cap-p-slate-900);
+}
+
+.cap-method-node small {
+	display: block;
+	font-size: 11.5px;
+	color: var(--cap-p-slate-500);
+	margin-top: 2px;
+}
+
+/* Step Action Footer */
+.cap-step-footer {
+	margin-top: 18px;
+	padding-top: 14px;
+	border-top: 1px solid #f1f5f9;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.cap-step-hint {
+	font-size: 12.5px;
+	color: var(--cap-p-slate-500);
+}
+
+.cap-step-next-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 20px;
+	border: none;
+	border-radius: 12px;
+	background: linear-gradient(135deg, var(--cap-p-indigo), var(--cap-p-cyan));
+	color: #fff;
+	font-size: 14px;
+	font-weight: 700;
+	cursor: pointer;
+	box-shadow: 0 6px 18px rgba(79, 70, 229, 0.25);
+	transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.2s ease;
+}
+
+.cap-step-next-btn:hover:not(:disabled) {
+	transform: translateY(-1px);
+	box-shadow: 0 10px 22px rgba(79, 70, 229, 0.32);
+}
+
+.cap-step-next-btn:disabled {
+	opacity: 0.58;
+	cursor: wait;
+	box-shadow: none;
+}
+
+.cap-step-next-btn.is-finish {
+	background: linear-gradient(135deg, #10b981, #059669);
+	box-shadow: 0 6px 18px rgba(5, 150, 105, 0.26);
+}
+
+/* ---------- Complete Button Gate Banner ---------- */
+.cap-complete-gate {
+	margin: 14px 0 12px;
+	padding: 13px 16px;
+	border-radius: 12px;
+	font-size: 13.5px;
+	font-weight: 600;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.cap-complete-gate.is-locked {
+	background: #fef2f2;
+	border: 1px solid #fecaca;
+	color: #991b1b;
+}
+
+.cap-complete-gate.is-ready {
+	background: #ecfdf5;
+	border: 1px solid #6ee7b7;
+	color: #065f46;
+}
+
+button.cap-lp-complete-locked {
+	opacity: 0.45 !important;
+	cursor: not-allowed !important;
+	pointer-events: none !important;
+	filter: grayscale(0.6);
+}
+
+button.cap-lp-complete-ready {
+	box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28) !important;
+	transition: box-shadow 0.3s ease;
+}
+
+/* ---------- Sequential Sidebar & Navigation Lock ---------- */
+li.course-item.cap-seq-locked > a {
+	opacity: 0.52 !important;
+	cursor: not-allowed !important;
+}
+
+li.course-item.cap-seq-locked .cap-seq-lock-ico {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	margin-left: 6px;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: #e2e8f0;
+	color: #475569;
+	font-size: 11px;
+	font-weight: 700;
+	vertical-align: middle;
+}
+
+.course-section.cap-seq-section-locked .section-title::after,
+.course-section.cap-seq-section-locked .course-section-header .cap-sec-lock-tag {
+	margin-left: 8px;
+}
+
+.cap-sec-lock-tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #f1f5f9;
+	border: 1px solid #cbd5e1;
+	color: #475569;
+	font-size: 11px;
+	font-weight: 700;
+	margin-left: 8px;
+}
+
+#popup-footer .course-item-nav .next a.cap-seq-nav-locked {
+	opacity: 0.48 !important;
+	cursor: not-allowed !important;
+}
+
+/* ---------- Floating Sequential Lock Toast ---------- */
+.cap-seq-toast {
+	position: fixed;
+	bottom: 28px;
+	left: 50%;
+	transform: translateX(-50%) translateY(20px);
+	z-index: 99999;
+	max-width: 520px;
+	width: calc(100% - 32px);
+	padding: 14px 18px;
+	border-radius: 14px;
+	background: #0f172a;
+	color: #f8fafc;
+	font-size: 13.5px;
+	line-height: 1.45;
+	box-shadow: 0 18px 40px rgba(15, 23, 42, 0.35);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.cap-seq-toast.is-visible {
+	opacity: 1;
+	transform: translateX(-50%) translateY(0);
+	pointer-events: auto;
+}
+
+@media (max-width: 768px) {
+	.cap-cascade-lesson {
+		padding-left: 16px;
+	}
+	.cap-cascade-lesson::before {
+		left: 4px;
+	}
+	.cap-step {
+		padding: 16px;
+	}
+	.cap-step::before {
+		left: -17px;
+		width: 12px;
+		height: 12px;
+	}
+	.cap-cascade-rail {
+		position: static;
+	}
+}

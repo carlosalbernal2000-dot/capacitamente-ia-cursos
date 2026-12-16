@@ -11,10 +11,11 @@ defined( 'ABSPATH' ) || exit;
 class Cap_IA_Cover_Generator {
 
 	/**
-	 * Register AJAX endpoint.
+	 * Register AJAX endpoints.
 	 */
 	public static function init() {
 		add_action( 'wp_ajax_cap_ia_generate_course_cover', array( __CLASS__, 'handle_generate_cover' ) );
+		add_action( 'wp_ajax_cap_ia_generate_lesson_image', array( __CLASS__, 'handle_generate_lesson_image' ) );
 	}
 
 	/**
@@ -64,52 +65,22 @@ class Cap_IA_Cover_Generator {
 			wp_send_json_error( array( 'message' => 'Indica primero el tema o nombre del curso.' ), 400 );
 		}
 
+		$saved = self::generate_and_save_image(
+			'' !== trim( $nombre_curso ) ? $nombre_curso : $tema,
+			$style_key,
+			$custom_hint,
+			$publico,
+			$variation,
+			'cover'
+		);
+
+		if ( is_wp_error( $saved ) ) {
+			wp_send_json_error( array( 'message' => $saved->get_error_message() ), 400 );
+		}
+
 		$styles = self::get_styles();
 		if ( ! array_key_exists( $style_key, $styles ) ) {
 			$style_key = 'modern_illustration';
-		}
-
-		$settings = Cap_IA_Settings::get_all();
-		$provider = (string) $settings['provider'];
-		$api_key  = trim( (string) $settings['api_key'] );
-
-		if ( '' === $api_key ) {
-			wp_send_json_error(
-				array( 'message' => 'No hay API Key configurada. Configura tu clave en Configuración IA.' ),
-				400
-			);
-		}
-
-		$angles = array(
-			1 => 'centered hero composition with balanced negative space',
-			2 => 'dynamic diagonal perspective showing hands-on practical action',
-			3 => 'close-up storytelling scene focusing on iconic tools and creativity',
-		);
-		$angle  = isset( $angles[ $variation ] ) ? $angles[ $variation ] : $angles[1];
-
-		$subject = '' !== trim( $nombre_curso ) ? $nombre_curso : $tema;
-		$prompt  = sprintf(
-			'Create a wide 16:9 online course cover artwork for the course "%s"%s. Style: %s. Composition: %s.%s CRITICAL RULES: Absolutely NO text, NO letters, NO numbers, NO words, NO logos, and NO watermarks anywhere in the image. Purely visual, professional, appealing educational cover art.',
-			$subject,
-			'' !== trim( $publico ) ? ' tailored for audience: ' . $publico : '',
-			$styles[ $style_key ]['directive'],
-			$angle,
-			'' !== trim( $custom_hint ) ? ' Extra visual direction: ' . $custom_hint . '.' : ''
-		);
-
-		if ( 'gemini' === $provider ) {
-			$img_bytes = self::generate_with_gemini( $api_key, $prompt );
-		} else {
-			$img_bytes = self::generate_with_openai( $api_key, $prompt );
-		}
-
-		if ( is_wp_error( $img_bytes ) ) {
-			wp_send_json_error( array( 'message' => $img_bytes->get_error_message() ), 400 );
-		}
-
-		$saved = self::save_image_to_media_library( $img_bytes, $subject );
-		if ( is_wp_error( $saved ) ) {
-			wp_send_json_error( array( 'message' => $saved->get_error_message() ), 500 );
 		}
 
 		wp_send_json_success(
@@ -120,6 +91,108 @@ class Cap_IA_Cover_Generator {
 				'style_label'   => $styles[ $style_key ]['label'],
 			)
 		);
+	}
+
+	/**
+	 * AJAX: Generate a didactic illustration for a specific lesson and save to WordPress Media Library.
+	 */
+	public static function handle_generate_lesson_image() {
+		if ( ! cap_ia_user_can_access() ) {
+			wp_send_json_error( array( 'message' => 'No tienes permisos para generar imágenes didácticas.' ), 403 );
+		}
+
+		check_ajax_referer( 'cap_ia_ajax_nonce', 'nonce' );
+
+		$lesson_title = isset( $_POST['lesson_title'] ) ? sanitize_text_field( wp_unslash( $_POST['lesson_title'] ) ) : '';
+		$course_title = isset( $_POST['course_title'] ) ? sanitize_text_field( wp_unslash( $_POST['course_title'] ) ) : '';
+		$visual_hint  = isset( $_POST['visual_hint'] ) ? sanitize_text_field( wp_unslash( $_POST['visual_hint'] ) ) : '';
+		$style_key    = isset( $_POST['estilo'] ) ? sanitize_key( wp_unslash( $_POST['estilo'] ) ) : 'modern_illustration';
+
+		$subject = '' !== trim( $lesson_title ) ? $lesson_title : $course_title;
+		if ( '' === trim( $subject ) ) {
+			wp_send_json_error( array( 'message' => 'Falta el título o tema de la lección.' ), 400 );
+		}
+
+		$combined_hint = trim(
+			( '' !== $course_title ? 'Course context: ' . $course_title . '. ' : '' ) .
+			( '' !== $visual_hint ? 'Scene: ' . $visual_hint : '' )
+		);
+
+		$saved = self::generate_and_save_image( $subject, $style_key, $combined_hint, '', 2, 'lesson' );
+		if ( is_wp_error( $saved ) ) {
+			wp_send_json_error( array( 'message' => $saved->get_error_message() ), 400 );
+		}
+
+		wp_send_json_success(
+			array(
+				'attachment_id' => $saved['attachment_id'],
+				'url'           => $saved['url'],
+			)
+		);
+	}
+
+	/**
+	 * Reusable server-side helper: generate an AI educational image and save it into WordPress Media Library.
+	 *
+	 * @param string $subject     Course or lesson title.
+	 * @param string $style_key   Style key from get_styles().
+	 * @param string $custom_hint Additional visual guidance.
+	 * @param string $publico     Optional target audience.
+	 * @param int    $variation   Composition variation (1-3).
+	 * @param string $context     'cover' or 'lesson'.
+	 * @return array{attachment_id: int, url: string}|WP_Error
+	 */
+	public static function generate_and_save_image( $subject, $style_key = 'modern_illustration', $custom_hint = '', $publico = '', $variation = 1, $context = 'cover' ) {
+		$styles = self::get_styles();
+		if ( ! array_key_exists( $style_key, $styles ) ) {
+			$style_key = 'modern_illustration';
+		}
+
+		$settings = Cap_IA_Settings::get_all();
+		$provider = (string) $settings['provider'];
+		$api_key  = trim( (string) $settings['api_key'] );
+
+		if ( '' === $api_key ) {
+			return new WP_Error( 'cap_ia_no_key', 'No hay API Key configurada. Configura tu clave en Configuración IA.' );
+		}
+
+		$angles = array(
+			1 => 'centered hero composition with balanced negative space',
+			2 => 'dynamic diagonal perspective showing hands-on practical action',
+			3 => 'close-up storytelling scene focusing on iconic tools and creativity',
+		);
+		$angle  = isset( $angles[ $variation ] ) ? $angles[ $variation ] : $angles[1];
+
+		if ( 'lesson' === $context ) {
+			$prompt = sprintf(
+				'Create a clear, engaging 16:9 educational lesson illustration representing "%s". Style: %s. Composition: %s.%s CRITICAL RULES: Absolutely NO text, NO letters, NO numbers, NO words, NO labels, NO logos, and NO watermarks anywhere in the image. Purely visual, friendly, high-clarity educational artwork.',
+				$subject,
+				$styles[ $style_key ]['directive'],
+				$angle,
+				'' !== trim( $custom_hint ) ? ' Visual detail: ' . $custom_hint . '.' : ''
+			);
+		} else {
+			$prompt = sprintf(
+				'Create a wide 16:9 online course cover artwork for the course "%s"%s. Style: %s. Composition: %s.%s CRITICAL RULES: Absolutely NO text, NO letters, NO numbers, NO words, NO logos, and NO watermarks anywhere in the image. Purely visual, professional, appealing educational cover art.',
+				$subject,
+				'' !== trim( $publico ) ? ' tailored for audience: ' . $publico : '',
+				$styles[ $style_key ]['directive'],
+				$angle,
+				'' !== trim( $custom_hint ) ? ' Extra visual direction: ' . $custom_hint . '.' : ''
+			);
+		}
+
+		if ( 'gemini' === $provider ) {
+			$img_bytes = self::generate_with_gemini( $api_key, $prompt );
+		} else {
+			$img_bytes = self::generate_with_openai( $api_key, $prompt );
+		}
+
+		if ( is_wp_error( $img_bytes ) ) {
+			return $img_bytes;
+		}
+
+		return self::save_image_to_media_library( $img_bytes, $subject );
 	}
 
 	/**

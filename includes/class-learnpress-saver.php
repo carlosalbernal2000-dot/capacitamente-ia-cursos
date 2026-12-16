@@ -184,6 +184,79 @@ class Cap_IA_LearnPress_Saver {
 		$quizzes_created   = 0;
 		$questions_created = 0;
 
+		$sequential_mode = ! isset( $params['modo_cascada_secuencial'] ) || ! empty( $params['modo_cascada_secuencial'] );
+		update_post_meta( $course_id, '_cap_ia_cascade_enabled', 1 );
+		update_post_meta( $course_id, '_cap_ia_sequential', $sequential_mode ? 1 : 0 );
+
+		$cover_url = $cover_attachment_id > 0 ? (string) wp_get_attachment_image_url( $cover_attachment_id, 'large' ) : '';
+		$dur_map   = array(
+			'minute' => 'minutos',
+			'hour'   => 'horas',
+			'day'    => 'días',
+			'week'   => 'semanas',
+		);
+		$dur_label = $dur_num . ' ' . ( isset( $dur_map[ $dur_unit ] ) ? $dur_map[ $dur_unit ] : 'horas' );
+
+		$section_order_cursor = 1;
+
+		// Module 0: Course Presentation & Cascade Route (always first so students begin with Course Presentation).
+		if ( class_exists( 'Cap_IA_Course_Player' ) ) {
+			$pres_sec_inserted = $wpdb->insert(
+				$tbl_sections,
+				array(
+					'section_name'        => 'Módulo 0: Presentación e Introducción al Curso',
+					'section_course_id'   => $course_id,
+					'section_order'       => $section_order_cursor++,
+					'section_description' => 'Bienvenida, objetivos de aprendizaje, competencias y guía del recorrido en cascada.',
+				),
+				array( '%s', '%d', '%d', '%s' )
+			);
+
+			if ( $pres_sec_inserted ) {
+				$pres_section_id = (int) $wpdb->insert_id;
+				$sections_created++;
+
+				$pres_html = Cap_IA_Course_Player::build_presentation_lesson_html(
+					$general,
+					array(
+						'cover_url'      => $cover_url,
+						'duration_label' => $dur_label,
+						'units_count'    => count( $approved_units ),
+						'passing_grade'  => $course_passing,
+					)
+				);
+
+				$pres_lesson_id = wp_insert_post(
+					array(
+						'post_type'    => 'lp_lesson',
+						'post_status'  => 'publish',
+						'post_title'   => '0.1 Presentación y Ruta del Curso',
+						'post_content' => $pres_html,
+						'post_author'  => get_current_user_id(),
+					),
+					true
+				);
+
+				if ( ! is_wp_error( $pres_lesson_id ) ) {
+					update_post_meta( $pres_lesson_id, '_lp_duration', '10 minute' );
+					update_post_meta( $pres_lesson_id, '_lp_preview', 'yes' );
+					update_post_meta( $pres_lesson_id, '_cap_ia_is_presentation', 1 );
+
+					$wpdb->insert(
+						$tbl_section_items,
+						array(
+							'section_id' => $pres_section_id,
+							'item_id'    => $pres_lesson_id,
+							'item_order' => 1,
+							'item_type'  => 'lp_lesson',
+						),
+						array( '%d', '%d', '%d', '%s' )
+					);
+					$lessons_created++;
+				}
+			}
+		}
+
 		foreach ( $approved_units as $u_idx => $unit ) {
 			$sec_title = sanitize_text_field( (string) ( $unit['titulo'] ?? ( 'Unidad ' . ( $u_idx + 1 ) ) ) );
 			$sec_desc  = sanitize_textarea_field( (string) ( $unit['descripcion'] ?? '' ) );
@@ -193,7 +266,7 @@ class Cap_IA_LearnPress_Saver {
 				array(
 					'section_name'        => $sec_title,
 					'section_course_id'   => $course_id,
-					'section_order'       => $u_idx + 1,
+					'section_order'       => $section_order_cursor++,
 					'section_description' => $sec_desc,
 				),
 				array( '%s', '%d', '%d', '%s' )
@@ -209,16 +282,26 @@ class Cap_IA_LearnPress_Saver {
 
 			// Lessons inside this section.
 			if ( ! empty( $unit['lecciones'] ) && is_array( $unit['lecciones'] ) ) {
-				foreach ( $unit['lecciones'] as $lesson ) {
+				foreach ( $unit['lecciones'] as $l_idx => $lesson ) {
 					if ( ! is_array( $lesson ) ) {
 						continue;
 					}
-					$l_title    = sanitize_text_field( (string) ( $lesson['titulo'] ?? 'Lección' ) );
-					$l_dur      = max( 5, absint( $lesson['duracion_min'] ?? 20 ) );
-					$l_content  = self::build_lesson_content_html(
-						(string) ( $lesson['contenido'] ?? '' ),
-						(string) ( $lesson['actividad'] ?? '' )
-					);
+					$l_title = sanitize_text_field( (string) ( $lesson['titulo'] ?? 'Lección' ) );
+					$l_dur   = max( 5, absint( $lesson['duracion_min'] ?? 20 ) );
+					if ( class_exists( 'Cap_IA_Course_Player' ) ) {
+						$l_content = Cap_IA_Course_Player::build_cascade_lesson_html(
+							$lesson,
+							array(
+								'unit_num'   => $u_idx + 1,
+								'lesson_num' => $l_idx + 1,
+							)
+						);
+					} else {
+						$l_content = self::build_lesson_content_html(
+							(string) ( $lesson['contenido'] ?? '' ),
+							(string) ( $lesson['actividad'] ?? '' )
+						);
+					}
 
 					$lesson_id = wp_insert_post(
 						array(
@@ -237,6 +320,7 @@ class Cap_IA_LearnPress_Saver {
 
 					update_post_meta( $lesson_id, '_lp_duration', $l_dur . ' minute' );
 					update_post_meta( $lesson_id, '_lp_preview', 'no' );
+					update_post_meta( $lesson_id, '_cap_ia_lesson_structure', $lesson );
 
 					$wpdb->insert(
 						$tbl_section_items,

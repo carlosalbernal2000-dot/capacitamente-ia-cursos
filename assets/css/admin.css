@@ -3119,3 +3119,136 @@
 		grid-column: span 1;
 	}
 }
+
+/* ==========================================================================
+   V0.7.0: CASCADA DIDÁCTICA, PARTES TEÓRICAS, IMÁGENES DE LECCIÓN Y ENRIQUECEDOR
+   ========================================================================== */
+
+.cap-pres-box {
+	background: linear-gradient(135deg, #f5f3ff 0%, #f0f9ff 100%);
+	border: 1px solid #c7d2fe;
+	border-radius: 12px;
+	padding: 14px 16px;
+	margin: 12px 0 16px;
+}
+
+.cap-pres-box-head {
+	font-size: 13.5px;
+	color: #3730a3;
+	margin-bottom: 10px;
+}
+
+.cap-lesson-img-bar {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 10px 12px;
+	margin-bottom: 12px;
+}
+
+.cap-lesson-img-thumb {
+	width: 96px;
+	height: 62px;
+	border-radius: 8px;
+	object-fit: cover;
+	border: 1px solid #cbd5e1;
+	flex-shrink: 0;
+}
+
+.cap-lesson-img-empty {
+	width: 96px;
+	height: 62px;
+	border-radius: 8px;
+	background: #eef2ff;
+	border: 1px dashed #c7d2fe;
+	color: #6366f1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.cap-lesson-img-meta {
+	flex: 1;
+	min-width: 0;
+}
+
+.cap-theory-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.cap-theory-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-left: 3px solid #6366f1;
+	border-radius: 10px;
+	padding: 10px 12px;
+}
+
+.cap-theory-card-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.cap-theory-code {
+	width: 74px !important;
+	flex-shrink: 0;
+	font-weight: 700;
+	text-align: center;
+	color: #4338ca !important;
+	background: #eef2ff !important;
+}
+
+.cap-theory-title {
+	flex: 1;
+	font-weight: 600;
+}
+
+.cap-cat-act-btn.is-cascade {
+	background: #f5f3ff;
+	color: #6d28d9 !important;
+	border: 1px solid #ddd6fe;
+}
+
+.cap-cat-act-btn.is-cascade:hover {
+	background: #6d28d9;
+	color: #ffffff !important;
+}
+
+.cap-cat-cascade-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #eef2ff;
+	color: #4338ca;
+	border: 1px solid #c7d2fe;
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.cap-cascade-progress-box {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 12px 14px;
+	margin: 12px 0;
+}
+
+.cap-cascade-progress-log {
+	margin-top: 10px;
+	max-height: 150px;
+	overflow-y: auto;
+	font-size: 12px;
+	line-height: 1.55;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}

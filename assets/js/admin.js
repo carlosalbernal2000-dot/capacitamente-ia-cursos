@@ -261,6 +261,8 @@
 				curso_evaluacion: (document.getElementById('cap-curso-eval') || {}).value || 'evaluate_quiz',
 				quiz_tipos: selectedQuizTypes.join(','),
 				auto_cover: (autoCoverEl && autoCoverEl.checked) ? 1 : 0,
+				modo_cascada_secuencial: (document.getElementById('cap-cascade-sequential') && !document.getElementById('cap-cascade-sequential').checked) ? 0 : 1,
+				auto_lesson_images: (document.getElementById('cap-auto-lesson-images') && document.getElementById('cap-auto-lesson-images').checked) ? 1 : 0,
 				cover_attachment_id: 0,
 				publish_mode: 'publish'
 			};
@@ -313,6 +315,9 @@
 
 					if (state.params.auto_cover) {
 						generateCoverOptions([state.coverStyle], 1);
+					}
+					if (state.params.auto_lesson_images) {
+						generateAllLessonImagesQueue();
 					}
 				})
 				.catch(function (err) {
@@ -512,10 +517,93 @@
 			frame.open();
 		}
 
+		function generateLessonImage(uIdx, lIdx, onDone) {
+			if (!state.proposal || !state.proposal.unidades[uIdx] || !state.proposal.unidades[uIdx].lecciones[lIdx]) {
+				if (onDone) onDone();
+				return;
+			}
+			var lec = state.proposal.unidades[uIdx].lecciones[lIdx];
+			lec._imgLoading = true;
+			lec._imgError = '';
+			renderUnitsBlocks();
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_generate_lesson_image');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('lesson_title', lec.titulo || '');
+			fd.append('course_title', (state.proposal.general && state.proposal.general.nombre) || state.params.tema || '');
+			fd.append('visual_hint', lec.prompt_visual || '');
+			fd.append('estilo', state.coverStyle || 'modern_illustration');
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (json && json.success && json.data && json.data.attachment_id) {
+						lec.imagen_id = parseInt(json.data.attachment_id, 10);
+						lec.imagen_url = json.data.url || '';
+						lec._imgError = '';
+					} else {
+						lec._imgError = (json && json.data && json.data.message) ? json.data.message : 'No se pudo generar la ilustración.';
+					}
+				})
+				.catch(function (err) {
+					lec._imgError = (err && err.message) ? err.message : 'Error de red.';
+				})
+				.finally(function () {
+					lec._imgLoading = false;
+					renderUnitsBlocks();
+					if (onDone) onDone();
+				});
+		}
+
+		function generateAllLessonImagesQueue() {
+			if (!state.proposal || !Array.isArray(state.proposal.unidades)) return;
+			var queue = [];
+			state.proposal.unidades.forEach(function (u, uIdx) {
+				(u.lecciones || []).forEach(function (l, lIdx) {
+					queue.push({ u: uIdx, l: lIdx });
+				});
+			});
+			function next(idx) {
+				if (idx >= queue.length) return;
+				generateLessonImage(queue[idx].u, queue[idx].l, function () {
+					next(idx + 1);
+				});
+			}
+			next(0);
+		}
+
+		function pickLessonImageManual(uIdx, lIdx) {
+			if (!window.wp || !window.wp.media) {
+				showFeedback('warning', 'La biblioteca de medios de WordPress no está disponible.');
+				return;
+			}
+			var lec = state.proposal && state.proposal.unidades[uIdx] && state.proposal.unidades[uIdx].lecciones[lIdx];
+			if (!lec) return;
+			var frame = window.wp.media({
+				title: 'Seleccionar imagen didáctica para la lección',
+				button: { text: 'Usar en esta lección' },
+				multiple: false,
+				library: { type: 'image' }
+			});
+			frame.on('select', function () {
+				var att = frame.state().get('selection').first().toJSON();
+				if (!att || !att.id) return;
+				lec.imagen_id = att.id;
+				lec.imagen_url = (att.sizes && att.sizes.large && att.sizes.large.url) ? att.sizes.large.url : att.url;
+				lec._imgError = '';
+				renderUnitsBlocks();
+			});
+			frame.open();
+		}
+
 		function renderGeneralBlock() {
 			var g = state.proposal.general;
 			var st = g._status || 'pending';
 			generalContainer.className = 'cap-cb-card cap-cb-review-card is-' + st;
+			if (!g.presentacion || typeof g.presentacion !== 'object') {
+				g.presentacion = { bienvenida: '', metodologia: '', que_lograras: '' };
+			}
 
 			var faqsText = (Array.isArray(g.faqs) ? g.faqs : [])
 				.map(function (f) { return (f.pregunta || '') + ' | ' + (f.respuesta || ''); })
@@ -545,6 +633,23 @@
 				'<div class="cap-cb-field">' +
 					'<label>Descripción del curso</label>' +
 					'<textarea rows="3" data-gfield="descripcion">' + escapeHtml(g.descripcion || '') + '</textarea>' +
+				'</div>' +
+				'<div class="cap-pres-box">' +
+					'<div class="cap-pres-box-head"><strong>🎓 Módulo 0: Presentación del Curso (primera pantalla del estudiante)</strong></div>' +
+					'<div class="cap-cb-field">' +
+						'<label>Mensaje de bienvenida</label>' +
+						'<textarea rows="2" data-gpres="bienvenida">' + escapeHtml(g.presentacion.bienvenida || '') + '</textarea>' +
+					'</div>' +
+					'<div class="cap-cb-grid cap-cb-grid-2">' +
+						'<div class="cap-cb-field" style="margin-bottom:0;">' +
+							'<label>Metodología en cascada</label>' +
+							'<textarea rows="2" data-gpres="metodologia">' + escapeHtml(g.presentacion.metodologia || '') + '</textarea>' +
+						'</div>' +
+						'<div class="cap-cb-field" style="margin-bottom:0;">' +
+							'<label>Qué logrará y certificación</label>' +
+							'<textarea rows="2" data-gpres="que_lograras">' + escapeHtml(g.presentacion.que_lograras || '') + '</textarea>' +
+						'</div>' +
+					'</div>' +
 				'</div>' +
 				'<div class="cap-cb-grid cap-cb-grid-2">' +
 					'<div class="cap-cb-field">' +
@@ -583,6 +688,39 @@
 				card.setAttribute('data-unit-card', String(uIdx));
 
 				var lessonsHtml = (unit.lecciones || []).map(function (lec, lIdx) {
+					if (!Array.isArray(lec.secciones_teoricas)) {
+						lec.secciones_teoricas = [];
+					}
+					var introVal = lec.introduccion !== undefined ? lec.introduccion : (lec.contenido || '');
+					var imgBarHtml = '<div class="cap-lesson-img-bar">' +
+						(lec.imagen_url
+							? '<img class="cap-lesson-img-thumb" src="' + escapeHtml(lec.imagen_url) + '" alt="Ilustración">'
+							: '<div class="cap-lesson-img-empty"><span class="dashicons dashicons-format-image"></span></div>') +
+						'<div class="cap-lesson-img-meta">' +
+							'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+								'<strong style="font-size:12.5px;">Ilustración didáctica de la lección</strong>' +
+								'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-action="gen-lesson-img" data-u="' + uIdx + '" data-l="' + lIdx + '"' + (lec._imgLoading ? ' disabled' : '') + '>' + (lec._imgLoading ? '⏳ Generando...' : '✨ Generar con IA') + '</button>' +
+								'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-action="pick-lesson-img" data-u="' + uIdx + '" data-l="' + lIdx + '">📁 Elegir imagen</button>' +
+								(lec.imagen_url ? '<button type="button" class="cap-cb-del-link" style="border:none;background:none;cursor:pointer;" data-action="clear-lesson-img" data-u="' + uIdx + '" data-l="' + lIdx + '">Quitar</button>' : '') +
+							'</div>' +
+							'<input type="text" style="margin-top:6px;height:32px;font-size:12.5px;" placeholder="Idea visual para la ilustración (opcional)..." data-u="' + uIdx + '" data-l="' + lIdx + '" data-lfield="prompt_visual" value="' + escapeHtml(lec.prompt_visual || '') + '">' +
+							(lec._imgError ? '<small style="color:#dc2626;display:block;margin-top:4px;">' + escapeHtml(lec._imgError) + '</small>' : '') +
+						'</div>' +
+					'</div>';
+
+					var theoryHtml = lec.secciones_teoricas.map(function (sec, sIdx) {
+						var defCode = (uIdx + 1) + '.' + (lIdx + 1) + '.' + (sIdx + 1);
+						return '<div class="cap-theory-card">' +
+							'<div class="cap-theory-card-head">' +
+								'<input type="text" class="cap-theory-code" data-u="' + uIdx + '" data-l="' + lIdx + '" data-s="' + sIdx + '" data-sfield="codigo" value="' + escapeHtml((sec && sec.codigo) || defCode) + '" placeholder="' + defCode + '">' +
+								'<input type="text" class="cap-theory-title" data-u="' + uIdx + '" data-l="' + lIdx + '" data-s="' + sIdx + '" data-sfield="titulo" value="' + escapeHtml((sec && sec.titulo) || '') + '" placeholder="Título de la parte teórica">' +
+								'<button type="button" class="cap-cb-del-link" style="border:none;background:none;cursor:pointer;" data-action="del-theory-part" data-u="' + uIdx + '" data-l="' + lIdx + '" data-s="' + sIdx + '" title="Quitar sección">✕</button>' +
+							'</div>' +
+							'<textarea rows="3" placeholder="Desarrollo teórico didáctico con ejemplos claros..." data-u="' + uIdx + '" data-l="' + lIdx + '" data-s="' + sIdx + '" data-sfield="contenido">' + escapeHtml((sec && sec.contenido) || '') + '</textarea>' +
+							'<input type="text" style="margin-top:6px;" placeholder="💡 Punto clave para recordar y evaluar..." data-u="' + uIdx + '" data-l="' + lIdx + '" data-s="' + sIdx + '" data-sfield="punto_clave" value="' + escapeHtml((sec && sec.punto_clave) || '') + '">' +
+						'</div>';
+					}).join('');
+
 					return '<div class="cap-cb-subitem">' +
 						'<div class="cap-cb-subitem-title">' +
 							'<span>Lección ' + (uIdx + 1) + '.' + (lIdx + 1) + '</span>' +
@@ -592,12 +730,20 @@
 							'<label>Título de la lección</label>' +
 							'<input type="text" data-u="' + uIdx + '" data-l="' + lIdx + '" data-lfield="titulo" value="' + escapeHtml(lec.titulo || '') + '">' +
 						'</div>' +
+						imgBarHtml +
 						'<div class="cap-cb-field">' +
-							'<label>Contenido educativo</label>' +
-							'<textarea rows="4" data-u="' + uIdx + '" data-l="' + lIdx + '" data-lfield="contenido">' + escapeHtml(lec.contenido || '') + '</textarea>' +
+							'<label>Introducción didáctica (Paso 1 de la cascada)</label>' +
+							'<textarea rows="3" data-u="' + uIdx + '" data-l="' + lIdx + '" data-lfield="introduccion">' + escapeHtml(introVal) + '</textarea>' +
+						'</div>' +
+						'<div class="cap-cb-field">' +
+							'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">' +
+								'<label style="margin:0;">Partes teóricas numeradas en cascada (' + lec.secciones_teoricas.length + ')</label>' +
+								'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-action="add-theory-part" data-u="' + uIdx + '" data-l="' + lIdx + '">+ Añadir parte teórica</button>' +
+							'</div>' +
+							'<div class="cap-theory-list">' + theoryHtml + '</div>' +
 						'</div>' +
 						'<div class="cap-cb-field" style="margin-bottom:0;">' +
-							'<label>Actividad práctica</label>' +
+							'<label>Actividad práctica (Paso final de la cascada)</label>' +
 							'<textarea rows="2" data-u="' + uIdx + '" data-l="' + lIdx + '" data-lfield="actividad">' + escapeHtml(lec.actividad || '') + '</textarea>' +
 						'</div>' +
 					'</div>';
@@ -765,6 +911,11 @@
 
 			if (el.dataset.gfield) {
 				g[el.dataset.gfield] = el.value;
+			} else if (el.dataset.gpres) {
+				if (!g.presentacion || typeof g.presentacion !== 'object') {
+					g.presentacion = { bienvenida: '', metodologia: '', que_lograras: '' };
+				}
+				g.presentacion[el.dataset.gpres] = el.value;
 			} else if (el.dataset.glist) {
 				g[el.dataset.glist] = linesToArray(el.value);
 			} else if (el.dataset.gfaqs) {
@@ -782,6 +933,12 @@
 
 				if (el.dataset.ufield) {
 					unit[el.dataset.ufield] = el.value;
+				} else if (el.dataset.l !== undefined && el.dataset.s !== undefined && el.dataset.sfield) {
+					var lIdxS = parseInt(el.dataset.l, 10);
+					var sIdxS = parseInt(el.dataset.s, 10);
+					if (unit.lecciones && unit.lecciones[lIdxS] && Array.isArray(unit.lecciones[lIdxS].secciones_teoricas) && unit.lecciones[lIdxS].secciones_teoricas[sIdxS]) {
+						unit.lecciones[lIdxS].secciones_teoricas[sIdxS][el.dataset.sfield] = el.value;
+					}
 				} else if (el.dataset.l !== undefined && el.dataset.lfield) {
 					var lIdx = parseInt(el.dataset.l, 10);
 					if (unit.lecciones && unit.lecciones[lIdx]) {
@@ -870,6 +1027,39 @@
 				generateCoverOptions(['modern_illustration', '3d_render', 'realistic_photo'], state.covers.length + 1);
 			} else if (action === 'pick-cover-manual') {
 				openManualMediaPicker();
+			} else if (action === 'gen-lesson-img') {
+				generateLessonImage(uIdx, parseInt(btn.dataset.l, 10));
+			} else if (action === 'pick-lesson-img') {
+				pickLessonImageManual(uIdx, parseInt(btn.dataset.l, 10));
+			} else if (action === 'clear-lesson-img') {
+				var lClear = parseInt(btn.dataset.l, 10);
+				if (state.proposal.unidades[uIdx] && state.proposal.unidades[uIdx].lecciones[lClear]) {
+					state.proposal.unidades[uIdx].lecciones[lClear].imagen_id = 0;
+					state.proposal.unidades[uIdx].lecciones[lClear].imagen_url = '';
+					renderUnitsBlocks();
+				}
+			} else if (action === 'add-theory-part') {
+				var lAdd = parseInt(btn.dataset.l, 10);
+				var lecAdd = state.proposal.unidades[uIdx] && state.proposal.unidades[uIdx].lecciones[lAdd];
+				if (lecAdd) {
+					if (!Array.isArray(lecAdd.secciones_teoricas)) lecAdd.secciones_teoricas = [];
+					var nextNum = lecAdd.secciones_teoricas.length + 1;
+					lecAdd.secciones_teoricas.push({
+						codigo: (uIdx + 1) + '.' + (lAdd + 1) + '.' + nextNum,
+						titulo: '',
+						contenido: '',
+						punto_clave: ''
+					});
+					renderUnitsBlocks();
+				}
+			} else if (action === 'del-theory-part') {
+				var lDel = parseInt(btn.dataset.l, 10);
+				var sDel = parseInt(btn.dataset.s, 10);
+				var lecDel = state.proposal.unidades[uIdx] && state.proposal.unidades[uIdx].lecciones[lDel];
+				if (lecDel && Array.isArray(lecDel.secciones_teoricas)) {
+					lecDel.secciones_teoricas.splice(sDel, 1);
+					renderUnitsBlocks();
+				}
 			}
 		});
 
@@ -2153,6 +2343,7 @@
 								'<span>·</span>' +
 								'<span>' + escapeHtml(c.author) + '</span>' +
 								'<span class="cap-cat-price-chip ' + (c.is_free ? 'is-free' : 'is-paid') + '">' + escapeHtml(c.price) + '</span>' +
+								(c.is_cascade ? '<span class="cap-cat-cascade-pill" title="Recorrido didáctico en cascada activo">✨ Cascada</span>' : '') +
 								(c.schedule_label ? '<span class="cap-cat-sched-pill is-' + escapeHtml(c.schedule_state || 'active') + '">' + escapeHtml(c.schedule_label) + '</span>' : '') +
 							'</div>' +
 						'</td>' +
@@ -2175,6 +2366,9 @@
 								'<button type="button" class="cap-cat-act-btn is-view" data-preview-id="' + escapeHtml(c.id) + '" title="Vista rápida y temario">' +
 									'<span class="dashicons dashicons-visibility"></span>' +
 								'</button>' +
+								(c.can_edit !== false
+									? '<button type="button" class="cap-cat-act-btn is-cascade" data-cascade-id="' + escapeHtml(c.id) + '" title="Transformar a formato Didáctico en Cascada con IA"><span class="dashicons dashicons-superhero-alt"></span></button>'
+									: '') +
 								'<a href="' + escapeHtml(c.update_ia_url) + '" class="cap-cat-act-btn is-ai" title="Actualizar curso con IA">' +
 									'<span class="dashicons dashicons-edit"></span>' +
 								'</a>' +
@@ -2251,6 +2445,9 @@
 								'<button type="button" class="cap-cat-act-btn is-view" data-preview-id="' + escapeHtml(c.id) + '" title="Vista rápida y temario">' +
 									'<span class="dashicons dashicons-visibility"></span>' +
 								'</button>' +
+								(c.can_edit !== false
+									? '<button type="button" class="cap-cat-act-btn is-cascade" data-cascade-id="' + escapeHtml(c.id) + '" title="Transformar a formato Didáctico en Cascada con IA"><span class="dashicons dashicons-superhero-alt"></span></button>'
+									: '') +
 								'<a href="' + escapeHtml(c.update_ia_url) + '" class="cap-cat-act-btn is-ai" title="Actualizar con IA">' +
 									'<span class="dashicons dashicons-edit"></span>' +
 								'</a>' +
@@ -2840,8 +3037,196 @@
 			});
 		}
 
+		// ---- 1-Click Transform to Didactic Cascade Modal ----
+		var cascModal = document.getElementById('cap-cat-cascade-modal');
+		var cascSubtitle = document.getElementById('cap-cat-casc-subtitle');
+		var cascAddPres = document.getElementById('cap-casc-add-pres');
+		var cascSeq = document.getElementById('cap-casc-sequential');
+		var cascWithImg = document.getElementById('cap-casc-with-images');
+		var cascProgBox = document.getElementById('cap-casc-progress-box');
+		var cascProgLabel = document.getElementById('cap-casc-progress-label');
+		var cascProgPct = document.getElementById('cap-casc-progress-pct');
+		var cascProgFill = document.getElementById('cap-casc-progress-fill');
+		var cascProgLog = document.getElementById('cap-casc-progress-log');
+		var cascResult = document.getElementById('cap-casc-result');
+		var cascOpenBtn = document.getElementById('cap-casc-open-course');
+		var cascRunBtn = document.getElementById('cap-casc-run-btn');
+		var cascActiveCourseId = 0;
+		var cascRunning = false;
+
+		function openCascadeModal(courseId) {
+			if (!cascModal) return;
+			var c = findCourseById(courseId);
+			if (!c) return;
+			cascActiveCourseId = parseInt(c.id, 10);
+			if (cascSubtitle) cascSubtitle.textContent = c.title + ' (#' + c.id + ')';
+			if (cascProgBox) cascProgBox.hidden = true;
+			if (cascProgLog) cascProgLog.innerHTML = '';
+			if (cascProgFill) cascProgFill.style.width = '0%';
+			if (cascResult) cascResult.hidden = true;
+			if (cascOpenBtn) {
+				cascOpenBtn.hidden = true;
+				cascOpenBtn.href = c.view_url || '#';
+			}
+			if (cascRunBtn) {
+				cascRunBtn.disabled = false;
+				cascRunBtn.innerHTML = '<span class="dashicons dashicons-superhero-alt"></span><span>Transformar ahora con IA</span>';
+			}
+			cascModal.hidden = false;
+			cascModal.setAttribute('aria-hidden', 'false');
+		}
+
+		function closeCascadeModal() {
+			if (!cascModal || cascRunning) return;
+			cascModal.hidden = true;
+			cascModal.setAttribute('aria-hidden', 'true');
+		}
+
+		function appendCascLog(text, isErr) {
+			if (!cascProgLog) return;
+			var div = document.createElement('div');
+			div.style.color = isErr ? '#dc2626' : '#334155';
+			div.textContent = text;
+			cascProgLog.appendChild(div);
+			cascProgLog.scrollTop = cascProgLog.scrollHeight;
+		}
+
+		function runCascadeEnrichment() {
+			if (!cascActiveCourseId || cascRunning || !window.capIaAdmin) return;
+			cascRunning = true;
+			cascRunBtn.disabled = true;
+			cascRunBtn.textContent = 'Transformando curso...';
+			if (cascProgBox) cascProgBox.hidden = false;
+			if (cascResult) cascResult.hidden = true;
+			if (cascProgLog) cascProgLog.innerHTML = '';
+			if (cascProgLabel) cascProgLabel.textContent = 'Paso 1: Creando Módulo 0 y activando cascada...';
+			if (cascProgPct) cascProgPct.textContent = '5%';
+			if (cascProgFill) cascProgFill.style.width = '5%';
+
+			var withImg = cascWithImg && cascWithImg.checked ? '1' : '0';
+			var fdPlan = new FormData();
+			fdPlan.append('action', 'cap_ia_cascade_plan');
+			fdPlan.append('nonce', window.capIaAdmin.nonce);
+			fdPlan.append('course_id', String(cascActiveCourseId));
+			fdPlan.append('add_presentation', cascAddPres && cascAddPres.checked ? '1' : '0');
+			fdPlan.append('sequential', cascSeq && cascSeq.checked ? '1' : '0');
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fdPlan })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) {
+						throw new Error((json && json.data && json.data.message) || 'No se pudo preparar el curso.');
+					}
+					var plan = json.data;
+					var lessons = Array.isArray(plan.lessons) ? plan.lessons : [];
+					if (plan.presentation_created) {
+						appendCascLog('✓ Módulo 0: Presentación e Introducción al Curso creado.');
+					} else {
+						appendCascLog('✓ Configuración de cascada y bloqueo secuencial actualizada.');
+					}
+					if (cascOpenBtn && plan.course_url) {
+						cascOpenBtn.href = plan.course_url;
+					}
+
+					var total = lessons.length;
+					var okCount = 0;
+					var failCount = 0;
+
+					function processNext(idx) {
+						if (idx >= total) {
+							if (cascProgLabel) cascProgLabel.textContent = '¡Transformación completada!';
+							if (cascProgPct) cascProgPct.textContent = '100%';
+							if (cascProgFill) cascProgFill.style.width = '100%';
+							if (cascResult) {
+								cascResult.hidden = false;
+								cascResult.className = 'cap-cb-alert ' + (failCount > 0 ? 'is-warning' : 'is-success');
+								cascResult.innerHTML = '<strong>✓ Curso transformado a formato Cascada:</strong> ' + okCount + ' de ' + total + ' lecciones enriquecidas' + (failCount > 0 ? (' (' + failCount + ' con advertencia)') : '') + '.';
+							}
+							if (cascOpenBtn) cascOpenBtn.hidden = false;
+							var courseObj = findCourseById(cascActiveCourseId);
+							if (courseObj) {
+								courseObj.is_cascade = true;
+								courseObj.is_sequential = !!(cascSeq && cascSeq.checked);
+								if (plan.presentation_created) {
+									courseObj.modules = (courseObj.modules || 0) + 1;
+									courseObj.lessons = (courseObj.lessons || 0) + 1;
+								}
+								render();
+							}
+							cascRunning = false;
+							cascRunBtn.disabled = false;
+							cascRunBtn.innerHTML = '<span class="dashicons dashicons-yes"></span><span>Volver a transformar</span>';
+							return;
+						}
+
+						var lec = lessons[idx];
+						var pct = Math.min(95, Math.round(10 + ((idx / Math.max(1, total)) * 85)));
+						if (cascProgLabel) cascProgLabel.textContent = 'Enriqueciendo lección ' + (idx + 1) + ' de ' + total + ': ' + lec.title;
+						if (cascProgPct) cascProgPct.textContent = pct + '%';
+						if (cascProgFill) cascProgFill.style.width = pct + '%';
+
+						var fdLec = new FormData();
+						fdLec.append('action', 'cap_ia_cascade_enrich_lesson');
+						fdLec.append('nonce', window.capIaAdmin.nonce);
+						fdLec.append('course_id', String(cascActiveCourseId));
+						fdLec.append('lesson_id', String(lec.id));
+						fdLec.append('section_id', String(lec.section_id || 0));
+						fdLec.append('unit_num', String(lec.unit_num || 1));
+						fdLec.append('lesson_num', String(lec.lesson_num || 1));
+						fdLec.append('with_image', withImg);
+
+						fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fdLec })
+							.then(function (r) { return r.json(); })
+							.then(function (res) {
+								if (res && res.success && res.data) {
+									okCount++;
+									appendCascLog('✓ ' + lec.title + ' (' + (res.data.sections || 3) + ' partes teóricas' + (res.data.has_image ? ' + ilustración IA' : '') + ')');
+								} else {
+									failCount++;
+									appendCascLog('✕ ' + lec.title + ': ' + ((res && res.data && res.data.message) || 'Error'), true);
+								}
+							})
+							.catch(function (err) {
+								failCount++;
+								appendCascLog('✕ ' + lec.title + ': ' + ((err && err.message) || 'Error de red'), true);
+							})
+							.finally(function () {
+								processNext(idx + 1);
+							});
+					}
+
+					processNext(0);
+				})
+				.catch(function (err) {
+					cascRunning = false;
+					cascRunBtn.disabled = false;
+					cascRunBtn.innerHTML = '<span class="dashicons dashicons-superhero-alt"></span><span>Reintentar</span>';
+					if (cascResult) {
+						cascResult.hidden = false;
+						cascResult.className = 'cap-cb-alert is-error';
+						cascResult.textContent = (err && err.message) || 'Error al transformar el curso.';
+					}
+				});
+		}
+
+		if (cascRunBtn) cascRunBtn.addEventListener('click', runCascadeEnrichment);
+		if (cascModal) {
+			cascModal.addEventListener('click', function (e) {
+				if (e.target && e.target.closest('[data-close-casc-modal="1"]')) closeCascadeModal();
+			});
+			document.addEventListener('keydown', function (e) {
+				if (e.key === 'Escape' && !cascModal.hidden) closeCascadeModal();
+			});
+		}
+
 		viewHost.addEventListener('click', function (e) {
 			if (e.target.closest('[data-no-preview="1"]') || e.target.closest('.cap-cat-row-check') || e.target.closest('#cap-cat-thead-check')) {
+				return;
+			}
+
+			var cascTrigger = e.target.closest('[data-cascade-id]');
+			if (cascTrigger) {
+				openCascadeModal(parseInt(cascTrigger.getAttribute('data-cascade-id'), 10));
 				return;
 			}
 
