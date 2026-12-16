@@ -23,10 +23,68 @@ class Cap_IA_Course_Player {
 	 * Register frontend hooks and AJAX endpoints.
 	 */
 	public static function init() {
+		add_action( 'template_redirect', array( __CLASS__, 'prevent_course_page_caching' ), 1 );
+		add_filter( 'swcfpc_cache_current_page', array( __CLASS__, 'filter_disable_spc_cache' ), 99 );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue_assets' ), 40 );
 		add_action( 'template_redirect', array( __CLASS__, 'enforce_sequential_access' ), 30 );
 		add_filter( 'the_content', array( __CLASS__, 'enhance_course_overview' ), 20 );
 		add_action( 'wp_ajax_cap_ia_save_cascade_step', array( __CLASS__, 'handle_save_step' ) );
+	}
+
+	/**
+	 * Check whether the current request is a dynamic LearnPress / account page that must NEVER be edge-cached
+	 * (prevents Cloudflare / Super Page Cache from serving stale anonymous nonces to logged-in students).
+	 *
+	 * @return bool
+	 */
+	private static function is_dynamic_learning_request() {
+		if ( is_admin() ) {
+			return false;
+		}
+		if ( is_singular( array( 'lp_course', 'lp_lesson', 'lp_quiz' ) ) ) {
+			return true;
+		}
+		if ( is_page( array( 'mi-cuenta', 'perfil', 'lp-profile' ) ) ) {
+			return true;
+		}
+		$uri = isset( $_SERVER['REQUEST_URI'] ) ? strtolower( (string) $_SERVER['REQUEST_URI'] ) : '';
+		if ( false !== strpos( $uri, '/courses/' ) || false !== strpos( $uri, '/mi-cuenta' ) || false !== strpos( $uri, '/lp-profile' ) || false !== strpos( $uri, '/lp-ajax-handle' ) ) {
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Send strict no-cache headers and set DONOTCACHEPAGE on LearnPress courses/lessons and account pages.
+	 */
+	public static function prevent_course_page_caching() {
+		if ( ! self::is_dynamic_learning_request() ) {
+			return;
+		}
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		if ( ! defined( 'LSCACHE_NO_CACHE' ) ) {
+			define( 'LSCACHE_NO_CACHE', true );
+		}
+		if ( ! headers_sent() ) {
+			nocache_headers();
+			header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0, s-maxage=0' );
+			header( 'X-WP-CF-Super-Cache: no-cache' );
+		}
+	}
+
+	/**
+	 * Tell Super Page Cache plugin explicitly not to cache LearnPress courses/lessons or logged-in pages.
+	 *
+	 * @param bool $cacheable Whether SPC may cache the page.
+	 * @return bool
+	 */
+	public static function filter_disable_spc_cache( $cacheable ) {
+		if ( is_user_logged_in() || self::is_dynamic_learning_request() ) {
+			return false;
+		}
+		return $cacheable;
 	}
 
 	/**
