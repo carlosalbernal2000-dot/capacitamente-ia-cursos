@@ -810,7 +810,7 @@ class Cap_IA_Admin_Page {
 				</div>
 				<div class="cap-cat-modal-content">
 					<p class="cap-cb-muted" style="margin-top:0;">
-						La IA transformará las lecciones de este curso al recorrido interactivo en cascada (<strong>Presentación → Introducción → 1.1, 1.2, 1.3 → Práctica</strong>), alineando la teoría con las preguntas de evaluación existentes.
+						La IA transformará las lecciones de este curso al recorrido interactivo en cascada 100% en línea (<strong>Presentación → Introducción → 1.1, 1.2, 1.3 → Síntesis clave</strong>), sin tareas ni actividades presenciales, alineando la teoría con las preguntas de evaluación existentes.
 					</p>
 					<div style="display:flex;flex-direction:column;gap:8px;margin:12px 0;">
 						<label class="cap-cb-check-label">

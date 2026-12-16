@@ -73,6 +73,9 @@ class Cap_IA_Course_Generator {
 		$inst_ctx = (string) Cap_IA_Settings::get( 'institutional_ctx' );
 
 		$system_prompt = $inst_ctx . "\n\n" .
+			"MODALIDAD 100% ONLINE ASÍNCRONA (REGLA ESTRICTA): Todos los cursos son 100% en línea, autoguiados y de lectura didáctica + evaluación en plataforma. " .
+			"NO hay clases en vivo, NO hay aulas presenciales, NO hay docentes recibiendo deberes ni exposiciones. " .
+			"PROHIBIDO mandar tareas externas, investigaciones aparte, informes, ensayos, debates en clase ni decir 'presenta a la clase' o 'comparte con tus compañeros'. Todo el aprendizaje ocurre leyendo el contenido didáctico dentro de la plataforma y respondiendo la evaluación del módulo.\n\n" .
 			"INSTRUCCIÓN CRÍTICA DE FORMATO: Debes responder EXCLUSIVAMENTE con un objeto JSON válido (sin texto adicional ni bloques markdown ```). " .
 			"Todo el contenido debe estar redactado en español claro, educativo, estructurado y listo para revisión por un especialista antes de publicar en LearnPress.";
 
@@ -115,11 +118,11 @@ class Cap_IA_Course_Generator {
 			"\nREGLAS DE DISEÑO DIDÁCTICO (OBLIGATORIAS):\n" .
 			"1. En \"general\", además de la ficha del curso, redacta una \"presentacion\" motivadora con bienvenida, metodología de estudio en cascada y qué logrará el estudiante al finalizar.\n" .
 			"2. Genera exactamente {$num_unidades} unidades, cada una con exactamente {$lecciones_u} lecciones completas y profesionales.\n" .
-			"3. CADA LECCIÓN debe diseñarse como un recorrido en cascada con:\n" .
-			"   - \"introduccion\": Introducción didáctica atractiva (2 párrafos cortos) que despierte interés, conecte con un caso real y explique qué dominará el estudiante.\n" .
-			"   - \"secciones_teoricas\": Exactamente 3 partes teóricas progresivas numeradas (ej. para Unidad 1 Lección 1: códigos \"1.1.1\", \"1.1.2\", \"1.1.3\"; o \"1.1\", \"1.2\", \"1.3\" según corresponda). Cada parte teórica debe tener \"codigo\", \"titulo\", \"contenido\" (explicación sustancial, clara, didáctica con ejemplo concreto, 2 párrafos) y \"punto_clave\" (idea esencial o regla clave que se evaluará después).\n" .
+			"3. CADA LECCIÓN debe diseñarse como un recorrido didáctico de lectura progresiva en cascada (100% lectura formativa en línea, SIN tareas ni actividades externas) con:\n" .
+			"   - \"introduccion\": Introducción didáctica atractiva (2 párrafos cortos) que despierte interés, conecte con un caso real y explique qué aprenderá el estudiante en esta lectura.\n" .
+			"   - \"secciones_teoricas\": Exactamente 3 partes teóricas progresivas numeradas (ej. para Unidad 1 Lección 1: códigos \"1.1.1\", \"1.1.2\", \"1.1.3\"). Cada parte teórica debe tener \"codigo\", \"titulo\", \"contenido\" (explicación sustancial, clara, didáctica con ejemplos concretos explicados en el propio texto, 2 párrafos) y \"punto_clave\" (idea esencial o regla clave que se evaluará después).\n" .
 			"   - \"prompt_visual\": Breve descripción visual (1 frase concreta) de una ilustración educativa sin texto ideal para acompañar esta lección.\n" .
-			"   - \"actividad\": Actividad práctica concreta, paso a paso, para aplicar lo aprendido.\n" .
+			"   - \"sintesis\": Arreglo de 3 a 4 ideas clave concisas en forma de lista de repaso (para leer y afianzar lo aprendido antes de la evaluación; NUNCA tareas ni deberes).\n" .
 			"4. {$quiz_rule}\n" .
 			"5. Devuelve EXACTAMENTE esta estructura JSON:\n" .
 			"{\n" .
@@ -127,8 +130,8 @@ class Cap_IA_Course_Generator {
 			"    \"nombre\": \"Título atractivo y claro del curso\",\n" .
 			"    \"descripcion\": \"Descripción completa del curso en 2-3 párrafos\",\n" .
 			"    \"presentacion\": {\n" .
-			"      \"bienvenida\": \"Mensaje cercano y motivador de bienvenida al curso\",\n" .
-			"      \"metodologia\": \"Cómo avanzar en cascada: leer cada sección, aplicar la práctica y aprobar cada módulo para desbloquear el siguiente\",\n" .
+			"      \"bienvenida\": \"Mensaje cercano y motivador de bienvenida al curso 100% online\",\n" .
+			"      \"metodologia\": \"Cómo avanzar 100% en línea en cascada: leer cada bloque didáctico, revisar la síntesis y aprobar la evaluación de cada módulo para desbloquear el siguiente\",\n" .
 			"      \"que_lograras\": \"Resultado tangible y certificación que obtendrá el estudiante al completar el curso\"\n" .
 			"    },\n" .
 			"    \"objetivos\": [\"Objetivo 1\", \"Objetivo 2\", \"Objetivo 3\", \"Objetivo 4\"],\n" .
@@ -149,11 +152,11 @@ class Cap_IA_Course_Generator {
 			"          \"introduccion\": \"Introducción didáctica que motiva y contextualiza la lección...\",\n" .
 			"          \"prompt_visual\": \"Escena educativa clara y visual relacionada con la lección...\",\n" .
 			"          \"secciones_teoricas\": [\n" .
-			"            {\"codigo\": \"1.1\", \"titulo\": \"Concepto fundamental...\", \"contenido\": \"Desarrollo teórico claro con ejemplo real...\", \"punto_clave\": \"Idea esencial para recordar y evaluar\"},\n" .
-			"            {\"codigo\": \"1.2\", \"titulo\": \"Componentes o funcionamiento...\", \"contenido\": \"Explicación detallada paso a paso...\", \"punto_clave\": \"Idea clave 2\"},\n" .
-			"            {\"codigo\": \"1.3\", \"titulo\": \"Aplicación práctica y buenas prácticas...\", \"contenido\": \"Cómo aplicarlo en casos reales...\", \"punto_clave\": \"Idea clave 3\"}\n" .
+			"            {\"codigo\": \"1.1.1\", \"titulo\": \"Concepto fundamental...\", \"contenido\": \"Desarrollo teórico claro con ejemplo real explicado...\", \"punto_clave\": \"Idea esencial para recordar y evaluar\"},\n" .
+			"            {\"codigo\": \"1.1.2\", \"titulo\": \"Componentes o funcionamiento...\", \"contenido\": \"Explicación detallada paso a paso...\", \"punto_clave\": \"Idea clave 2\"},\n" .
+			"            {\"codigo\": \"1.1.3\", \"titulo\": \"Casos reales y aplicaciones...\", \"contenido\": \"Ejemplos ilustrativos y buenas prácticas...\", \"punto_clave\": \"Idea clave 3\"}\n" .
 			"          ],\n" .
-			"          \"actividad\": \"Actividad práctica específica para aplicar lo aprendido\"\n" .
+			"          \"sintesis\": [\"Idea clave 1 que resume el concepto principal\", \"Idea clave 2 para recordar\", \"Idea clave 3 útil para la evaluación\"]\n" .
 			"        }\n" .
 			"      ],\n" .
 			"      {$quiz_spec}\n" .
@@ -224,7 +227,7 @@ class Cap_IA_Course_Generator {
 		}
 
 		$inst_ctx      = (string) Cap_IA_Settings::get( 'institutional_ctx' );
-		$system_prompt = $inst_ctx . "\n\nResponde EXCLUSIVAMENTE con un objeto JSON válido en español (sin markdown).";
+		$system_prompt = $inst_ctx . "\n\nMODALIDAD 100% ONLINE ASÍNCRONA: Prohibido mandar tareas externas, informes ni mencionar 'presenta a la clase' o clases en vivo. Responde EXCLUSIVAMENTE con un objeto JSON válido en español (sin markdown).";
 
 		if ( 'general' === $block_type ) {
 			$user_prompt = "Regenera y mejora ÚNICAMENTE la información general del curso sobre '{$tema}' (Público: {$publico}, Nivel: {$nivel}).\n" .
@@ -235,9 +238,9 @@ class Cap_IA_Course_Generator {
 		} else {
 			$unit_index  = isset( $_POST['unit_index'] ) ? absint( $_POST['unit_index'] ) + 1 : 1;
 			$user_prompt = "Regenera y mejora ÚNICAMENTE la Unidad {$unit_index} del curso sobre '{$tema}' (Público: {$publico}, Nivel: {$nivel}).\n" .
-				( '' !== $instruccion ? "Indicación del especialista: {$instruccion}\n" : "Mejora la introducción didáctica, profundiza las 3 secciones teóricas con ejemplos claros y asegura que las preguntas de la evaluación nazcan directamente de la teoría.\n" ) .
+				( '' !== $instruccion ? "Indicación del especialista: {$instruccion}\n" : "Mejora la introducción didáctica, profundiza las 3 secciones teóricas con ejemplos claros, incluye una síntesis clave de lectura (SIN tareas ni actividades presenciales) y asegura que las preguntas de la evaluación nazcan directamente de la teoría.\n" ) .
 				"Versión anterior de la unidad:\n{$current_raw}\n\n" .
-				"Conserva exactamente la misma estructura JSON de unidad (titulo, descripcion, lecciones[{titulo, duracion_min, introduccion, prompt_visual, secciones_teoricas[{codigo, titulo, contenido, punto_clave}], actividad}], evaluacion{titulo, instrucciones, preguntas[...]} o null si no tenía evaluación).";
+				"Conserva exactamente la misma estructura JSON de unidad (titulo, descripcion, lecciones[{titulo, duracion_min, introduccion, prompt_visual, secciones_teoricas[{codigo, titulo, contenido, punto_clave}], sintesis[\"Idea clave 1\", \"Idea clave 2\", \"Idea clave 3\"]}], evaluacion{titulo, instrucciones, preguntas[...]} o null si no tenía evaluación).";
 		}
 
 		$result = Cap_IA_Client::generate(

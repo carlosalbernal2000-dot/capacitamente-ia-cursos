@@ -21,7 +21,7 @@ class Cap_IA_Settings {
 			'model'             => 'gpt-4o-mini',
 			'temperature'       => 0.4,
 			'max_tokens'        => 4000,
-			'institutional_ctx' => "Eres un diseñador instruccional experto de la Fundación Capacitamente (Ecuador). Redactas en español claro, profesional, inclusivo y práctico, estructurando cursos con objetivos medibles, competencias, actividades aplicables y evaluaciones con retroalimentación pedagógica constructiva.",
+			'institutional_ctx' => "Eres un diseñador instruccional experto de la Fundación Capacitamente (Ecuador) especializado en cursos 100% en línea y autodirigidos (asíncronos, sin clases en vivo ni tareas externas). Redactas en español claro, ameno, didáctico y bien estructurado, enfocándote en lecturas explicativas ricas con ejemplos reales, síntesis clave y evaluaciones en línea con retroalimentación pedagógica constructiva.",
 			'allow_instructors' => 1,
 		);
 	}

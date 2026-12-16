@@ -632,20 +632,10 @@ class Cap_IA_LearnPress_Saver {
 	}
 
 	/**
-	 * Build formatted lesson HTML with educational content + practical activity box.
+	 * Build formatted lesson HTML (fallback for legacy flat payloads).
 	 */
-	private static function build_lesson_content_html( $contenido, $actividad ) {
-		$html = wp_kses_post( wpautop( trim( $contenido ) ) );
-
-		$actividad = trim( $actividad );
-		if ( '' !== $actividad ) {
-			$html .= "\n\n<div class=\"cap-ia-lesson-activity\" style=\"background:#f5f6ff;border-left:4px solid #6366f1;padding:14px 18px;border-radius:8px;margin-top:20px;\">" .
-				"<h4 style=\"margin-top:0;color:#4338ca;\">Actividad práctica</h4>" .
-				wp_kses_post( wpautop( $actividad ) ) .
-				'</div>';
-		}
-
-		return $html;
+	private static function build_lesson_content_html( $contenido, $actividad = '' ) {
+		return wp_kses_post( wpautop( trim( (string) $contenido ) ) );
 	}
 
 	/**

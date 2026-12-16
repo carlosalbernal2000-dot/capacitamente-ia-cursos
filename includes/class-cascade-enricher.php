@@ -307,24 +307,26 @@ class Cap_IA_Cascade_Enricher {
 
 		$inst_ctx      = (string) Cap_IA_Settings::get( 'institutional_ctx' );
 		$system_prompt = $inst_ctx . "\n\n" .
+			"MODALIDAD 100% ONLINE ASÍNCRONA (REGLA ESTRICTA): Este curso es completamente en línea, autoguiado y de lectura didáctica + evaluación en plataforma. " .
+			"NO hay clases en vivo, NO hay aulas presenciales ni tareas externas. PROHIBIDO mandar investigaciones, informes, actividades prácticas fuera de la plataforma o decir 'presenta a la clase'.\n" .
 			"INSTRUCCIÓN CRÍTICA: Responde EXCLUSIVAMENTE con un objeto JSON válido (sin markdown ni texto fuera del JSON) en español claro, ameno y altamente didáctico.";
 
 		$code_prefix = $unit_num . '.' . $lesson_num;
-		$user_prompt = "Transforma y enriquece esta lección existente al formato didáctico en cascada:\n" .
+		$user_prompt = "Transforma y enriquece esta lección existente al formato didáctico en cascada (100% lectura online autodirigida, SIN tareas ni actividades externas):\n" .
 			"- Curso: {$course_name}\n" .
 			"- Unidad: {$unit_num} | Lección: {$lesson_name}\n" .
 			"- Contenido actual de referencia:\n{$old_text}\n" .
 			( ! empty( $quiz_hints ) ? "- Preguntas que se evaluarán en esta unidad (asegúrate de que la teoría enseñe claramente estos conceptos):\n  * " . implode( "\n  * ", $quiz_hints ) . "\n" : '' ) .
 			"\nDevuelve EXACTAMENTE este JSON:\n" .
 			"{\n" .
-			"  \"introduccion\": \"Introducción didáctica motivadora (2 párrafos cortos) conectando con casos reales y explicando qué dominará el estudiante.\",\n" .
+			"  \"introduccion\": \"Introducción didáctica motivadora (2 párrafos cortos) conectando con ejemplos reales y explicando qué aprenderá el estudiante en esta lectura.\",\n" .
 			"  \"prompt_visual\": \"Descripción breve de una ilustración educativa clara y sin texto para esta lección.\",\n" .
 			"  \"secciones_teoricas\": [\n" .
-			"    {\"codigo\": \"{$code_prefix}.1\", \"titulo\": \"Subtema 1 claro\", \"contenido\": \"Desarrollo teórico detallado en 2 párrafos claros con ejemplo concreto.\", \"punto_clave\": \"Idea esencial clave para recordar y evaluar.\"},\n" .
-			"    {\"codigo\": \"{$code_prefix}.2\", \"titulo\": \"Subtema 2 claro\", \"contenido\": \"Desarrollo teórico detallado en 2 párrafos claros con ejemplo práctico.\", \"punto_clave\": \"Idea esencial clave 2.\"},\n" .
-			"    {\"codigo\": \"{$code_prefix}.3\", \"titulo\": \"Subtema 3 claro\", \"contenido\": \"Aplicación práctica y buenas prácticas en 2 párrafos claros.\", \"punto_clave\": \"Idea esencial clave 3.\"}\n" .
+			"    {\"codigo\": \"{$code_prefix}.1\", \"titulo\": \"Subtema 1 claro\", \"contenido\": \"Desarrollo teórico detallado en 2 párrafos claros con ejemplo concreto explicado.\", \"punto_clave\": \"Idea esencial clave para recordar y evaluar.\"},\n" .
+			"    {\"codigo\": \"{$code_prefix}.2\", \"titulo\": \"Subtema 2 claro\", \"contenido\": \"Desarrollo teórico detallado en 2 párrafos claros con ejemplo ilustrativo.\", \"punto_clave\": \"Idea esencial clave 2.\"},\n" .
+			"    {\"codigo\": \"{$code_prefix}.3\", \"titulo\": \"Subtema 3 claro\", \"contenido\": \"Ejemplos reales y aplicaciones clave explicadas en 2 párrafos claros.\", \"punto_clave\": \"Idea esencial clave 3.\"}\n" .
 			"  ],\n" .
-			"  \"actividad\": \"Actividad práctica concreta y guiada paso a paso para aplicar lo aprendido.\"\n" .
+			"  \"sintesis\": [\"Idea clave 1 que resume lo aprendido\", \"Idea clave 2 esencial para recordar\", \"Idea clave 3 directamente útil para la evaluación\"]\n" .
 			"}";
 
 		$ai_res = Cap_IA_Client::generate(
@@ -347,6 +349,13 @@ class Cap_IA_Cascade_Enricher {
 		}
 
 		$parsed['titulo'] = $lesson_name;
+
+		// Preserve existing lesson illustration automatically when not regenerating images.
+		$prev_struct = get_post_meta( $lesson_id, '_cap_ia_lesson_structure', true );
+		if ( ! $with_image && is_array( $prev_struct ) && ! empty( $prev_struct['imagen_url'] ) ) {
+			$parsed['imagen_id']  = isset( $prev_struct['imagen_id'] ) ? absint( $prev_struct['imagen_id'] ) : 0;
+			$parsed['imagen_url'] = esc_url_raw( (string) $prev_struct['imagen_url'] );
+		}
 
 		// Optional AI didactic illustration for this lesson.
 		$img_warning = '';

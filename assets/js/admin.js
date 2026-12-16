@@ -743,8 +743,8 @@
 							'<div class="cap-theory-list">' + theoryHtml + '</div>' +
 						'</div>' +
 						'<div class="cap-cb-field" style="margin-bottom:0;">' +
-							'<label>Actividad práctica (Paso final de la cascada)</label>' +
-							'<textarea rows="2" data-u="' + uIdx + '" data-l="' + lIdx + '" data-lfield="actividad">' + escapeHtml(lec.actividad || '') + '</textarea>' +
+							'<label>Síntesis clave de la lección — 1 punto por línea (Paso final de lectura)</label>' +
+							'<textarea rows="3" data-u="' + uIdx + '" data-l="' + lIdx + '" data-llist="sintesis" placeholder="Idea clave 1&#10;Idea clave 2&#10;Idea clave 3">' + escapeHtml(arrayToLines(lec.sintesis)) + '</textarea>' +
 						'</div>' +
 					'</div>';
 				}).join('');
@@ -938,6 +938,11 @@
 					var sIdxS = parseInt(el.dataset.s, 10);
 					if (unit.lecciones && unit.lecciones[lIdxS] && Array.isArray(unit.lecciones[lIdxS].secciones_teoricas) && unit.lecciones[lIdxS].secciones_teoricas[sIdxS]) {
 						unit.lecciones[lIdxS].secciones_teoricas[sIdxS][el.dataset.sfield] = el.value;
+					}
+				} else if (el.dataset.l !== undefined && el.dataset.llist) {
+					var lIdxL = parseInt(el.dataset.l, 10);
+					if (unit.lecciones && unit.lecciones[lIdxL]) {
+						unit.lecciones[lIdxL][el.dataset.llist] = linesToArray(el.value);
 					}
 				} else if (el.dataset.l !== undefined && el.dataset.lfield) {
 					var lIdx = parseInt(el.dataset.l, 10);

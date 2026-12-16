@@ -535,7 +535,7 @@ class Cap_IA_Course_Player {
 			);
 		}
 		if ( '' === $metodologia ) {
-			$metodologia = 'Avanzarás de forma progresiva en cascada: primero leerás la introducción y cada bloque teórico numerado dentro de la lección, realizarás la actividad práctica y luego presentarás la evaluación del módulo para desbloquear el siguiente nivel.';
+			$metodologia = 'Este curso es 100% en línea y a tu propio ritmo. Avanzarás de forma progresiva en cascada: leerás la introducción, cada bloque teórico numerado y la síntesis clave de cada lección, y luego responderás la evaluación del módulo para desbloquear el siguiente nivel.';
 		}
 		if ( '' === $que_lograras ) {
 			$que_lograras = sprintf(
@@ -649,7 +649,7 @@ class Cap_IA_Course_Player {
 		$title      = sanitize_text_field( (string) ( $lesson['titulo'] ?? 'Lección' ) );
 		$intro      = trim( (string) ( $lesson['introduccion'] ?? '' ) );
 		$legacy_txt = trim( (string) ( $lesson['contenido'] ?? '' ) );
-		$actividad  = trim( (string) ( $lesson['actividad'] ?? '' ) );
+		$sintesis   = self::clean_list( $lesson['sintesis'] ?? array() );
 		$secciones  = isset( $lesson['secciones_teoricas'] ) && is_array( $lesson['secciones_teoricas'] ) ? $lesson['secciones_teoricas'] : array();
 
 		$image_url = '';
@@ -768,16 +768,21 @@ class Cap_IA_Course_Player {
 			$step_idx++;
 		}
 
-		// Final Practical Activity Step.
-		if ( '' !== $actividad ) {
-			$steps[] = '<section class="cap-step" data-step-index="' . $step_idx . '" data-step-code="Práctica" data-step-type="activity">' .
+		// Final Didactic Key Summary Step (pure online reading — NO homework or classroom tasks).
+		if ( ! empty( $sintesis ) ) {
+			$items_li = '';
+			foreach ( $sintesis as $pt ) {
+				$items_li .= '<li>' . esc_html( $pt ) . '</li>';
+			}
+			$steps[] = '<section class="cap-step" data-step-index="' . $step_idx . '" data-step-code="Síntesis" data-step-type="summary">' .
 				'<div class="cap-step-head">' .
-					'<span class="cap-step-badge is-activity">Actividad práctica</span>' .
-					'<h3 class="cap-step-title">Pon en práctica lo aprendido</h3>' .
+					'<span class="cap-step-badge is-summary">Síntesis clave</span>' .
+					'<h3 class="cap-step-title">Resumen esencial de la lección</h3>' .
 				'</div>' .
 				'<div class="cap-step-body">' .
-					'<div class="cap-activity-card">' .
-						wp_kses_post( wpautop( $actividad ) ) .
+					'<div class="cap-summary-card">' .
+						'<p class="cap-summary-lead">Repasa estas ideas fundamentales antes de completar la lección y avanzar:</p>' .
+						'<ul class="cap-summary-list">' . $items_li . '</ul>' .
 					'</div>' .
 				'</div>' .
 			'</section>';

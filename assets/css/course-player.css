@@ -380,9 +380,10 @@
 	color: #0369a1;
 }
 
-.cap-step-badge.is-activity {
-	background: #fef3c7;
-	color: #92400e;
+.cap-step-badge.is-activity,
+.cap-step-badge.is-summary {
+	background: #d1fae5;
+	color: #065f46;
 }
 
 .cap-step-status-tag {
@@ -565,6 +566,36 @@
 	border: 1px solid #fde68a;
 	border-left: 4px solid var(--cap-p-amber);
 	color: #451a03;
+}
+
+.cap-summary-card {
+	padding: 16px 20px;
+	border-radius: 14px;
+	background: linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%);
+	border: 1px solid #a7f3d0;
+	border-left: 4px solid var(--cap-p-emerald);
+	color: #0f172a;
+}
+
+.cap-summary-lead {
+	font-weight: 700;
+	color: #065f46;
+	margin: 0 0 10px !important;
+	font-size: 14.5px;
+}
+
+.cap-summary-list {
+	margin: 0 !important;
+	padding-left: 20px !important;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.cap-summary-list li {
+	font-size: 14.5px;
+	line-height: 1.55;
+	color: #1e293b;
 }
 
 .cap-pres-grid {
