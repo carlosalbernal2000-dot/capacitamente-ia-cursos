@@ -49,6 +49,7 @@ class Cap_IA_Certificate_Template {
 			$cert['student_name'],
 			$site_name
 		);
+		$logo_url  = CAP_IA_PLUGIN_URL . 'assets/img/logo-capacitamente.png';
 		?>
 <!DOCTYPE html>
 <html lang="es">
@@ -173,6 +174,47 @@ class Cap_IA_Certificate_Template {
 			width: 100%;
 			height: 100%;
 			display: block;
+		}
+
+		.cert-watermark-logo {
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			transform: translate(-50%, -50%);
+			width: 310px;
+			height: auto;
+			opacity: 0.085;
+			filter: saturate(0.75);
+			pointer-events: none;
+			user-select: none;
+		}
+
+		.cert-header-logo {
+			width: 48px;
+			height: 48px;
+			object-fit: contain;
+			display: block;
+			filter: drop-shadow(0 2px 5px rgba(11, 34, 73, 0.14));
+		}
+
+		.cert-seal-wrap {
+			position: relative;
+			width: 78px;
+			height: 84px;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+		}
+
+		.cert-seal-logo {
+			position: absolute;
+			top: 17px;
+			left: 50%;
+			transform: translateX(-50%);
+			width: 32px;
+			height: 32px;
+			object-fit: contain;
+			pointer-events: none;
 		}
 
 		/* Decorative Architectural Wave Accents */
@@ -650,17 +692,17 @@ class Cap_IA_Certificate_Template {
 	<div class="cert-stage">
 		<div class="cert-sheet" id="cap-certificate-sheet">
 
-			<!-- Multi-Layer Institutional Watermark Background (Diagonal micro-text + Centered CM Guilloché Crest) -->
+			<!-- Multi-Layer Institutional Watermark Background (Diagonal micro-text + Guilloché Rings + Official Logo) -->
 			<div class="cert-watermark-layer" aria-hidden="true">
 				<svg viewBox="0 0 1120 790" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
 					<defs>
 						<pattern id="capWmPattern" width="320" height="150" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
 							<text x="12" y="42" font-family="Cinzel, Georgia, serif" font-size="13" font-weight="700" letter-spacing="4" fill="#0b2249" fill-opacity="0.036">FUNDACIÓN CAPACITAMENTE</text>
-							<text x="58" y="108" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="5" fill="#1d75e8" fill-opacity="0.032">CM · CERTIFICADO OFICIAL</text>
+							<text x="58" y="108" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="5" fill="#1d75e8" fill-opacity="0.032">CERTIFICADO OFICIAL · ECUADOR</text>
 						</pattern>
 						<radialGradient id="capCenterGlow" cx="50%" cy="50%" r="50%">
-							<stop offset="0%" stop-color="#1d75e8" stop-opacity="0.07"/>
-							<stop offset="60%" stop-color="#c89f46" stop-opacity="0.035"/>
+							<stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.08"/>
+							<stop offset="55%" stop-color="#c89f46" stop-opacity="0.035"/>
 							<stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
 						</radialGradient>
 					</defs>
@@ -669,29 +711,25 @@ class Cap_IA_Certificate_Template {
 					<rect width="1120" height="790" fill="url(#capWmPattern)"/>
 
 					<!-- Soft radial glow -->
-					<circle cx="560" cy="395" r="290" fill="url(#capCenterGlow)"/>
+					<circle cx="560" cy="395" r="295" fill="url(#capCenterGlow)"/>
 
-					<!-- Central Guilloché Institutional Crest Watermark -->
-					<g transform="translate(560, 395)" opacity="0.06">
-						<circle r="215" fill="none" stroke="#0b2249" stroke-width="2" stroke-dasharray="6 5"/>
-						<circle r="198" fill="none" stroke="#c89f46" stroke-width="3.5"/>
-						<circle r="184" fill="none" stroke="#0b2249" stroke-width="1.2"/>
-						<circle r="142" fill="none" stroke="#1d75e8" stroke-width="1.5" stroke-dasharray="3 4"/>
-						<!-- Geometric guilloché petals -->
-						<g stroke="#0b2249" stroke-width="1" fill="none">
-							<ellipse rx="180" ry="62" transform="rotate(0)"/>
-							<ellipse rx="180" ry="62" transform="rotate(30)"/>
-							<ellipse rx="180" ry="62" transform="rotate(60)"/>
-							<ellipse rx="180" ry="62" transform="rotate(90)"/>
-							<ellipse rx="180" ry="62" transform="rotate(120)"/>
-							<ellipse rx="180" ry="62" transform="rotate(150)"/>
+					<!-- Central Guilloché Security Rings -->
+					<g transform="translate(560, 395)" opacity="0.065">
+						<circle r="222" fill="none" stroke="#0b2249" stroke-width="2" stroke-dasharray="6 5"/>
+						<circle r="204" fill="none" stroke="#c89f46" stroke-width="3.5"/>
+						<circle r="190" fill="none" stroke="#0b2249" stroke-width="1.2"/>
+						<circle r="154" fill="none" stroke="#1d75e8" stroke-width="1.5" stroke-dasharray="3 4"/>
+						<g stroke="#0b2249" stroke-width="0.9" fill="none">
+							<ellipse rx="188" ry="64" transform="rotate(0)"/>
+							<ellipse rx="188" ry="64" transform="rotate(30)"/>
+							<ellipse rx="188" ry="64" transform="rotate(60)"/>
+							<ellipse rx="188" ry="64" transform="rotate(90)"/>
+							<ellipse rx="188" ry="64" transform="rotate(120)"/>
+							<ellipse rx="188" ry="64" transform="rotate(150)"/>
 						</g>
-						<!-- Bold CM Monogram Watermark -->
-						<text x="0" y="26" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="112" font-weight="800" letter-spacing="6" fill="#0b2249">CM</text>
-						<text x="0" y="68" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="18" font-weight="700" letter-spacing="7" fill="#0b2249">CAPACITAMENTE</text>
-						<text x="0" y="-82" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" letter-spacing="6" fill="#0b2249">FUNDACIÓN · ECUADOR</text>
 					</g>
 				</svg>
+				<img src="<?php echo esc_url( $logo_url ); ?>" alt="" class="cert-watermark-logo">
 			</div>
 
 			<!-- Subtle Corner Architectural Waves -->
@@ -728,27 +766,7 @@ class Cap_IA_Certificate_Template {
 					<!-- Top Institutional Brand & Title -->
 					<header class="cert-header">
 						<div class="cert-brand-row">
-							<!-- Crisp Vector CM Institutional Logo -->
-							<svg width="48" height="44" viewBox="0 0 64 58" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-								<defs>
-									<linearGradient id="cmBlue" x1="0" y1="0" x2="64" y2="58" gradientUnits="userSpaceOnUse">
-										<stop offset="0%" stop-color="#0b2249"/>
-										<stop offset="100%" stop-color="#1d75e8"/>
-									</linearGradient>
-									<linearGradient id="cmGold" x1="0" y1="0" x2="64" y2="58" gradientUnits="userSpaceOnUse">
-										<stop offset="0%" stop-color="#e7cb83"/>
-										<stop offset="100%" stop-color="#b68928"/>
-									</linearGradient>
-								</defs>
-								<!-- Graduation Cap Accent -->
-								<polygon points="32,3 54,12 32,20 10,12" fill="url(#cmGold)"/>
-								<path d="M51 13 V23" stroke="#b68928" stroke-width="2.2" stroke-linecap="round"/>
-								<circle cx="51" cy="24" r="2.3" fill="#b68928"/>
-								<!-- Shield Badge with CM -->
-								<rect x="4" y="18" width="56" height="36" rx="10" fill="url(#cmBlue)"/>
-								<rect x="6.5" y="20.5" width="51" height="31" rx="8" stroke="#e7cb83" stroke-opacity="0.65" stroke-width="1.2"/>
-								<text x="32" y="43" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="21" font-weight="800" letter-spacing="1.5" fill="#ffffff">CM</text>
-							</svg>
+							<img src="<?php echo esc_url( $logo_url ); ?>" alt="Fundación Capacitamente" class="cert-header-logo">
 							<div class="cert-brand-text">
 								<div class="cert-brand-org">Fundación Capacitamente</div>
 								<div class="cert-brand-sub">Formación Continua · Ecuador</div>
@@ -809,29 +827,30 @@ class Cap_IA_Certificate_Template {
 						</div>
 
 						<div class="cert-seal-center">
-							<!-- Embossed Metallic Gold Seal SVG -->
-							<svg width="78" height="84" viewBox="0 0 96 104" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-								<defs>
-									<linearGradient id="sealGold" x1="12" y1="8" x2="84" y2="82" gradientUnits="userSpaceOnUse">
-										<stop offset="0%" stop-color="#f5df9c"/>
-										<stop offset="48%" stop-color="#c89f46"/>
-										<stop offset="100%" stop-color="#8b651a"/>
-									</linearGradient>
-									<linearGradient id="ribbonNavy" x1="0" y1="60" x2="0" y2="104" gradientUnits="userSpaceOnUse">
-										<stop offset="0%" stop-color="#163a74"/>
-										<stop offset="100%" stop-color="#0b2249"/>
-									</linearGradient>
-								</defs>
-								<!-- Ribbon Tails -->
-								<polygon points="30,66 44,66 36,102 27,92 18,98" fill="url(#ribbonNavy)"/>
-								<polygon points="52,66 66,66 78,98 69,92 60,102" fill="url(#ribbonNavy)"/>
-								<!-- Scalloped Gold Burst -->
-								<circle cx="48" cy="42" r="35" fill="url(#sealGold)"/>
-								<circle cx="48" cy="42" r="31" fill="none" stroke="#fff7df" stroke-width="1.2" stroke-dasharray="3 2.5"/>
-								<circle cx="48" cy="42" r="25" fill="#0b2249" stroke="#f2d689" stroke-width="1.6"/>
-								<text x="48" y="45" text-anchor="middle" font-family="Cinzel, Georgia, serif" font-size="16" font-weight="800" fill="#f5df9c">CM</text>
-								<text x="48" y="56" text-anchor="middle" font-family="Inter, sans-serif" font-size="5.8" font-weight="700" letter-spacing="1.4" fill="#ffffff">OFICIAL</text>
-							</svg>
+							<!-- Embossed Metallic Gold Seal with Official Logo -->
+							<div class="cert-seal-wrap" aria-hidden="true">
+								<svg width="78" height="84" viewBox="0 0 96 104" fill="none" xmlns="http://www.w3.org/2000/svg">
+									<defs>
+										<linearGradient id="sealGold" x1="12" y1="8" x2="84" y2="82" gradientUnits="userSpaceOnUse">
+											<stop offset="0%" stop-color="#f5df9c"/>
+											<stop offset="48%" stop-color="#c89f46"/>
+											<stop offset="100%" stop-color="#8b651a"/>
+										</linearGradient>
+										<linearGradient id="ribbonNavy" x1="0" y1="60" x2="0" y2="104" gradientUnits="userSpaceOnUse">
+											<stop offset="0%" stop-color="#163a74"/>
+											<stop offset="100%" stop-color="#0b2249"/>
+										</linearGradient>
+									</defs>
+									<!-- Ribbon Tails -->
+									<polygon points="30,66 44,66 36,102 27,92 18,98" fill="url(#ribbonNavy)"/>
+									<polygon points="52,66 66,66 78,98 69,92 60,102" fill="url(#ribbonNavy)"/>
+									<!-- Scalloped Gold Burst -->
+									<circle cx="48" cy="42" r="35" fill="url(#sealGold)"/>
+									<circle cx="48" cy="42" r="31" fill="none" stroke="#fff7df" stroke-width="1.2" stroke-dasharray="3 2.5"/>
+									<circle cx="48" cy="42" r="26" fill="#ffffff" stroke="#c89f46" stroke-width="1.8"/>
+								</svg>
+								<img src="<?php echo esc_url( $logo_url ); ?>" alt="" class="cert-seal-logo">
+							</div>
 							<div class="cert-seal-date">Emitido el <?php echo esc_html( $cert['issued_long'] ); ?></div>
 							<div class="cert-code-box">Código: <?php echo esc_html( $cert['code'] ); ?></div>
 						</div>

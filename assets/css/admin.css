@@ -2516,6 +2516,20 @@
 	color: #1e293b;
 }
 
+.cap-cert-table th,
+.cap-cert-table td {
+	padding: 11px 10px;
+}
+
+.cap-cert-table .cap-stu-person {
+	min-width: 175px;
+}
+
+.cap-cert-table .cap-cat-course-cell {
+	min-width: 170px;
+	max-width: 240px;
+}
+
 @media (max-width: 1220px) {
 	.cap-cert-filters {
 		grid-template-columns: repeat(2, minmax(0, 1fr));

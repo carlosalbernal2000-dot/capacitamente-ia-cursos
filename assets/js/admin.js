@@ -3009,10 +3009,9 @@
 							'</td>' +
 							'<td class="cap-cat-course-cell">' +
 								'<strong style="display:block;font-size:13.5px;color:#1e293b;line-height:1.35;">' + escapeHtml(c.course_title) + '</strong>' +
-								'<span class="cap-cat-stat-sub">' + escapeHtml(c.category_name || 'Formación Continua') + '</span>' +
+								'<span class="cap-cat-stat-sub">' + escapeHtml((c.category_name || 'Formación Continua') + (c.hours_label ? ' · ' + c.hours_label : '')) + '</span>' +
 							'</td>' +
 							'<td><span class="cap-cert-grade-pill">' + escapeHtml(c.grade_label) + '</span></td>' +
-							'<td class="cap-cat-duration">' + escapeHtml(c.hours_label || '—') + '</td>' +
 							'<td class="cap-cat-duration">' + escapeHtml(c.issued_human) + '</td>' +
 							'<td><span class="cap-cert-status-pill ' + (isValid ? 'is-valid' : 'is-revoked') + '">' + (isValid ? '✓ Válido' : '✕ Anulado') + '</span></td>' +
 							'<td>' +
@@ -3036,14 +3035,13 @@
 
 				tableHost.innerHTML = '' +
 					'<div class="cap-cat-table-wrap">' +
-						'<table class="cap-cat-table">' +
+						'<table class="cap-cat-table cap-cert-table">' +
 							'<thead><tr>' +
 								'<th>Código</th>' +
 								'<th>Estudiante</th>' +
 								'<th>Curso</th>' +
-								'<th>Calificación</th>' +
-								'<th>Horas</th>' +
-								'<th>Fecha emisión</th>' +
+								'<th>Nota</th>' +
+								'<th>Emisión</th>' +
 								'<th>Estado</th>' +
 								'<th>Acciones</th>' +
 							'</tr></thead>' +
@@ -3149,8 +3147,7 @@
 						'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-copy-url="' + escapeHtml(cert.public_url) + '">Copiar URL</button>' +
 					'</div>' +
 					'<div class="cap-cat-modal-actions">' +
-						'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-close-cert-modal="detail">Cerrar</button>' +
-						'<a href="' + escapeHtml(cert.public_url) + '" target="_blank" rel="noopener" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm"><span class="dashicons dashicons-awards"></span> Ver Certificado / Descargar PDF</a>' +
+						'<button type="button" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm" data-close-cert-modal="detail">Cerrar</button>' +
 					'</div>' +
 				'</div>';
 
