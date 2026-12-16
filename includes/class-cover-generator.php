@@ -123,34 +123,31 @@ class Cap_IA_Cover_Generator {
 	}
 
 	/**
-	 * Call OpenAI Images API (DALL-E 3 landscape 1792x1024 with DALL-E 2 fallback).
+	 * Call OpenAI Images API using current GPT Image models (landscape 1536x1024).
 	 *
 	 * @param string $api_key OpenAI API key.
 	 * @param string $prompt  Image prompt.
 	 * @return string|WP_Error Raw PNG binary bytes.
 	 */
 	private static function generate_with_openai( $api_key, $prompt ) {
-		$attempts = array(
-			array(
-				'model'           => 'dall-e-3',
-				'prompt'          => $prompt,
-				'n'               => 1,
-				'size'            => '1792x1024',
-				'quality'         => 'standard',
-				'response_format' => 'b64_json',
-			),
-			array(
-				'model'           => 'dall-e-2',
-				'prompt'          => mb_substr( $prompt, 0, 950, 'UTF-8' ),
-				'n'               => 1,
-				'size'            => '1024x1024',
-				'response_format' => 'b64_json',
-			),
+		$models = array(
+			'gpt-image-2.5-flare',
+			'gpt-image-1.5',
+			'gpt-image-1-mini',
+			'gpt-image-2',
 		);
 
 		$last_error = 'No se pudo generar la imagen con OpenAI.';
 
-		foreach ( $attempts as $payload ) {
+		foreach ( $models as $model ) {
+			$payload = array(
+				'model'   => $model,
+				'prompt'  => $prompt,
+				'n'       => 1,
+				'size'    => '1536x1024',
+				'quality' => 'medium',
+			);
+
 			$response = wp_remote_post(
 				'https://api.openai.com/v1/images/generations',
 				array(
@@ -178,10 +175,25 @@ class Cap_IA_Cover_Generator {
 				}
 			}
 
+			if ( 200 === $code && ! empty( $decoded['data'][0]['url'] ) ) {
+				$img_res = wp_remote_get( (string) $decoded['data'][0]['url'], array( 'timeout' => 45 ) );
+				if ( ! is_wp_error( $img_res ) && 200 === (int) wp_remote_retrieve_response_code( $img_res ) ) {
+					$bin = wp_remote_retrieve_body( $img_res );
+					if ( strlen( $bin ) > 1000 ) {
+						return $bin;
+					}
+				}
+			}
+
 			if ( isset( $decoded['error']['message'] ) ) {
-				$last_error = 'OpenAI Imágenes respondió HTTP ' . $code . ': ' . $decoded['error']['message'];
+				$last_error = sprintf( 'OpenAI (%s) HTTP %d: %s', $model, $code, $decoded['error']['message'] );
 			} else {
-				$last_error = 'OpenAI Imágenes respondió HTTP ' . $code . '.';
+				$last_error = sprintf( 'OpenAI (%s) respondió HTTP %d.', $model, $code );
+			}
+
+			// Stop retrying other models if auth/billing failed.
+			if ( in_array( $code, array( 401, 402, 429 ), true ) ) {
+				break;
 			}
 		}
 

@@ -391,7 +391,7 @@
 								'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-action="gen-cover-three"' + (state.coverLoading ? ' disabled' : '') + '>🎨 Generar 3 alternativas</button>' +
 								'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-action="pick-cover-manual">📁 Subir / Elegir manual</button>' +
 							'</div>' +
-							'<small class="cap-cb-muted">' + (state.coverStatusMsg && !state.coverLoading ? escapeHtml(state.coverStatusMsg) : 'La imagen seleccionada se asignará automáticamente como portada destacada del curso en LearnPress.') + '</small>' +
+							'<small class="cap-cb-muted" style="' + (state.coverError ? 'color:#dc2626;font-weight:600;' : '') + '">' + (state.coverStatusMsg && !state.coverLoading ? escapeHtml(state.coverStatusMsg) : 'La imagen seleccionada se asignará automáticamente como portada destacada del curso en LearnPress.') + '</small>' +
 						'</div>' +
 					'</div>' +
 					galleryHtml +
@@ -403,16 +403,28 @@
 			if (!Array.isArray(stylesQueue) || !stylesQueue.length) return;
 
 			state.coverLoading = true;
+			state.coverError = false;
 			var total = stylesQueue.length;
 			var done = 0;
+			var lastErr = '';
 			state.coverStatusMsg = total > 1 ? ('Generando alternativa 1 de ' + total + '...') : 'Generando portada con IA...';
 			renderGeneralBlock();
 
+			function finishQueue() {
+				state.coverLoading = false;
+				if (done > 0) {
+					state.coverError = false;
+					state.coverStatusMsg = '✓ ' + done + (done === 1 ? ' portada generada y guardada en Medios.' : ' alternativas generadas. Haz clic en tu favorita.');
+				} else {
+					state.coverError = true;
+					state.coverStatusMsg = 'No se pudo generar la portada IA: ' + (lastErr || 'Verifica tu cuenta/modelo de imágenes en OpenAI o usa "Subir / Elegir manual".');
+				}
+				renderGeneralBlock();
+			}
+
 			function runNext(idx) {
 				if (idx >= stylesQueue.length) {
-					state.coverLoading = false;
-					state.coverStatusMsg = '✓ ' + done + (done === 1 ? ' portada generada y guardada en Medios.' : ' alternativas generadas. Haz clic en tu favorita.');
-					renderGeneralBlock();
+					finishQueue();
 					return;
 				}
 
@@ -431,6 +443,7 @@
 				fd.append('indicacion', state.coverHint || '');
 				fd.append('variation', String((startVariation || 1) + idx));
 
+				var abortFurther = false;
 				fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
 					.then(function (r) { return r.json(); })
 					.then(function (json) {
@@ -441,21 +454,22 @@
 								style_label: json.data.style_label || 'IA'
 							};
 							state.covers.push(item);
-							if (!state.selectedCoverId) {
-								state.selectedCoverId = item.attachment_id;
-								state.params.cover_attachment_id = item.attachment_id;
-							}
+							state.selectedCoverId = item.attachment_id;
+							state.params.cover_attachment_id = item.attachment_id;
 							done++;
 							renderGeneralBlock();
-						} else if (total === 1) {
-							state.coverStatusMsg = (json && json.data && json.data.message) || 'No se pudo generar la portada IA.';
+						} else {
+							lastErr = (json && json.data && json.data.message) || 'Error desconocido al generar la imagen.';
+							if (idx === 0 && done === 0) abortFurther = true;
 						}
 					})
-					.catch(function () {
-						if (total === 1) state.coverStatusMsg = 'Error de red al generar la portada.';
+					.catch(function (err) {
+						lastErr = (err && err.message) ? err.message : 'Error de red o tiempo de espera agotado.';
+						if (idx === 0 && done === 0) abortFurther = true;
 					})
 					.finally(function () {
-						runNext(idx + 1);
+						if (abortFurther) finishQueue();
+						else runNext(idx + 1);
 					});
 			}
 
