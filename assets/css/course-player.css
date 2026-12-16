@@ -136,15 +136,15 @@
 /* ---------- Cascade Top Progress Rail ---------- */
 .cap-cascade-rail {
 	position: sticky;
-	top: 10px;
+	top: 8px;
 	z-index: 25;
-	margin: 0 0 22px;
-	padding: 14px 18px;
-	border-radius: 16px;
-	background: rgba(255, 255, 255, 0.96);
+	margin: 0 0 20px;
+	padding: 11px 16px;
+	border-radius: 14px;
+	background: rgba(255, 255, 255, 0.97);
 	backdrop-filter: blur(8px);
 	border: 1px solid var(--cap-p-border);
-	box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+	box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
 
 .cap-cascade-rail-top {
@@ -261,6 +261,7 @@
 
 .cap-step {
 	position: relative;
+	scroll-margin-top: 148px;
 	background: var(--cap-p-surface);
 	border: 1px solid var(--cap-p-border);
 	border-radius: 18px;
@@ -749,17 +750,24 @@ li.course-item.cap-seq-locked .cap-seq-lock-ico {
 }
 
 .cap-sec-lock-tag {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	padding: 2px 8px;
-	border-radius: 999px;
-	background: #f1f5f9;
-	border: 1px solid #cbd5e1;
-	color: #475569;
-	font-size: 11px;
-	font-weight: 700;
-	margin-left: 8px;
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	gap: 4px !important;
+	width: auto !important;
+	height: auto !important;
+	min-height: 0 !important;
+	line-height: 1.25 !important;
+	padding: 3px 8px !important;
+	border-radius: 999px !important;
+	background: #f1f5f9 !important;
+	border: 1px solid #cbd5e1 !important;
+	color: #475569 !important;
+	font-size: 11px !important;
+	font-weight: 700 !important;
+	margin: 4px 0 0 0 !important;
+	white-space: nowrap !important;
+	box-shadow: none !important;
 }
 
 #popup-footer .course-item-nav .next a.cap-seq-nav-locked {

@@ -128,6 +128,11 @@ class Cap_IA_Cascade_Enricher {
 
 				$cover_url     = (string) get_the_post_thumbnail_url( $course_id, 'large' );
 				$raw_dur       = trim( (string) get_post_meta( $course_id, '_lp_duration', true ) );
+				$raw_dur       = preg_replace(
+					array( '/\bhours?\b/i', '/\bminutes?\b/i', '/\bdays?\b/i', '/\bweeks?\b/i' ),
+					array( 'horas', 'minutos', 'días', 'semanas' ),
+					$raw_dur
+				);
 				$passing_grade = absint( get_post_meta( $course_id, '_lp_passing_condition', true ) );
 				if ( $passing_grade < 50 ) {
 					$passing_grade = 80;

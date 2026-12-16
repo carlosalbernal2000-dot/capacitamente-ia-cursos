@@ -287,7 +287,7 @@
 						showToast('🔒 Completa la lectura de la sección actual antes de saltar a «' + code + '».');
 						return;
 					}
-					step.scrollIntoView({ behavior: 'smooth', block: 'center' });
+					step.scrollIntoView({ behavior: 'smooth', block: 'start' });
 				});
 				pillsHost.appendChild(pill);
 			});
@@ -353,7 +353,7 @@
 				persistProgress();
 				renderCascadeState(idx + 1);
 				setTimeout(function () {
-					steps[idx + 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+					steps[idx + 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
 				}, 80);
 			} else {
 				readingDone = true;
@@ -484,7 +484,30 @@
 		} catch (e) { /* ignore */ }
 	}
 
+	function ensureOverviewRouteBanner() {
+		if (!cfg.sequentialEnabled) return;
+		if (document.body.classList.contains('course-item-popup')) return;
+		if (document.querySelector('.cap-ov-route')) return;
+		var host = document.querySelector('#tab-overview .course-description, #tab-overview, .course-tab-panel-overview');
+		if (!host) return;
+		var wrap = document.createElement('div');
+		wrap.className = 'cap-ov-route';
+		wrap.innerHTML =
+			'<div class="cap-ov-route-head">' +
+				'<span class="cap-ov-route-badge">Ruta Didáctica en Cascada</span>' +
+				'<strong>Aprendizaje progresivo y guiado paso a paso</strong>' +
+			'</div>' +
+			'<div class="cap-ov-route-steps">' +
+				'<div class="cap-ov-route-step"><span class="cap-ov-num">1</span><div><strong>Presentación e Introducción</strong><small>Contexto y objetivos claros</small></div></div>' +
+				'<div class="cap-ov-route-step"><span class="cap-ov-num">2</span><div><strong>Lectura en Cascada</strong><small>Teoría numerada paso a paso</small></div></div>' +
+				'<div class="cap-ov-route-step"><span class="cap-ov-num">3</span><div><strong>Evaluación por Módulo</strong><small>Desbloquea el siguiente nivel</small></div></div>' +
+				'<div class="cap-ov-route-step"><span class="cap-ov-num">4</span><div><strong>Certificación Oficial</strong><small>Con QR de verificación</small></div></div>' +
+			'</div>';
+		host.insertBefore(wrap, host.firstChild);
+	}
+
 	function boot() {
+		ensureOverviewRouteBanner();
 		renderAdminPreviewBar();
 		initCascadeLesson();
 		applySequentialCurriculumLock();
