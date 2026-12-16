@@ -30,6 +30,7 @@
 		initCreateCourseTab();
 		initCoursesCatalogTab();
 		initStudentsDirectoryTab();
+		initCertificatesTab();
 		initUpdateCourseTab();
 		initResourcesTab();
 	});
@@ -2844,5 +2845,623 @@
 		}
 
 		renderCurrentResult();
+	}
+
+	/* =========================================================================
+	   TAB: GESTIÓN DE CERTIFICADOS
+	   ========================================================================= */
+	function initCertificatesTab() {
+		var root = document.getElementById('cap-certificates-root');
+		var dataEl = document.getElementById('cap-certificates-initial-data');
+		var tableHost = document.getElementById('cap-cert-table-host');
+		if (!root || !dataEl || !tableHost) return;
+
+		var initial = {};
+		try {
+			initial = JSON.parse(dataEl.textContent || '{}');
+		} catch (e) {
+			initial = {};
+		}
+
+		var searchInput = document.getElementById('cap-cert-search');
+		var courseSelect = document.getElementById('cap-cert-course');
+		var statusSelect = document.getElementById('cap-cert-status');
+		var dateInput = document.getElementById('cap-cert-date');
+		var resetBtn = document.getElementById('cap-cert-reset');
+		var refreshBtn = document.getElementById('cap-cert-refresh');
+		var exportLink = document.getElementById('cap-cert-export');
+		var syncBtn = document.getElementById('cap-cert-sync-btn');
+		var openIssueBtn = document.getElementById('cap-cert-open-issue');
+		var countPill = document.getElementById('cap-cert-count-pill');
+		var footerInfo = document.getElementById('cap-cert-footer-info');
+		var paginationHost = document.getElementById('cap-cert-pagination');
+		var toastBox = document.getElementById('cap-cert-toast');
+
+		var kpiTotal = document.getElementById('cap-cert-kpi-total');
+		var kpiValid = document.getElementById('cap-cert-kpi-valid');
+		var kpiValidPct = document.getElementById('cap-cert-kpi-valid-pct');
+		var kpiRevoked = document.getElementById('cap-cert-kpi-revoked');
+		var kpiRevokedPct = document.getElementById('cap-cert-kpi-revoked-pct');
+		var kpiToday = document.getElementById('cap-cert-kpi-today');
+
+		var issueModal = document.getElementById('cap-cert-issue-modal');
+		var issueForm = document.getElementById('cap-cert-issue-form');
+		var ciCourse = document.getElementById('cap-ci-course');
+		var ciStudentSelect = document.getElementById('cap-ci-student-select');
+		var ciStudentName = document.getElementById('cap-ci-student-name');
+		var ciStudentEmail = document.getElementById('cap-ci-student-email');
+		var ciGrade = document.getElementById('cap-ci-grade');
+		var ciHours = document.getElementById('cap-ci-hours');
+		var ciInstructor = document.getElementById('cap-ci-instructor');
+		var ciSubmit = document.getElementById('cap-ci-submit');
+		var ciFeedback = document.getElementById('cap-ci-feedback');
+
+		var detailModal = document.getElementById('cap-cert-detail-modal');
+		var detailBody = document.getElementById('cap-cert-detail-body');
+
+		var state = {
+			search: '',
+			courseId: 0,
+			status: 'all',
+			date: '',
+			page: 1,
+			perPage: 15,
+			canDelete: !!initial.can_delete,
+			exportBase: initial.export_base || '',
+			result: initial.result || { items: [], total: 0, page: 1, per_page: 15, total_pages: 1 },
+			candidates: [],
+			debounceTimer: null,
+			toastTimer: null
+		};
+
+		function showToast(type, html) {
+			if (!toastBox) return;
+			if (state.toastTimer) clearTimeout(state.toastTimer);
+			toastBox.hidden = false;
+			toastBox.className = 'cap-cb-alert is-' + type;
+			toastBox.innerHTML = html;
+			state.toastTimer = setTimeout(function () { toastBox.hidden = true; }, 5500);
+		}
+
+		function copyText(text, label) {
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(text).then(function () {
+					showToast('success', '<strong>✓ Copiado:</strong> ' + escapeHtml(label || text));
+				});
+			} else {
+				window.prompt('Copia este valor:', text);
+			}
+		}
+
+		function updateExportHref() {
+			if (!exportLink || !state.exportBase) return;
+			try {
+				var u = new URL(state.exportBase, window.location.origin);
+				if (state.courseId > 0) u.searchParams.set('course_id', String(state.courseId));
+				else u.searchParams.delete('course_id');
+				if (state.status && state.status !== 'all') u.searchParams.set('status', state.status);
+				else u.searchParams.delete('status');
+				if (state.search.trim() !== '') u.searchParams.set('search', state.search.trim());
+				else u.searchParams.delete('search');
+				if (state.date) u.searchParams.set('date', state.date);
+				else u.searchParams.delete('date');
+				exportLink.href = u.toString();
+			} catch (e) { /* keep base */ }
+		}
+
+		function updateKpis(k) {
+			if (!k) return;
+			if (kpiTotal) kpiTotal.textContent = (k.total || 0).toLocaleString('es-EC');
+			if (kpiValid) kpiValid.textContent = (k.valid || 0).toLocaleString('es-EC');
+			if (kpiValidPct) kpiValidPct.textContent = (k.valid_pct || 0) + '% del total';
+			if (kpiRevoked) kpiRevoked.textContent = (k.revoked || 0).toLocaleString('es-EC');
+			if (kpiRevokedPct) kpiRevokedPct.textContent = (k.revoked_pct || 0) + '% del total';
+			if (kpiToday) kpiToday.textContent = (k.today || 0).toLocaleString('es-EC');
+		}
+
+		function findCertById(id) {
+			var items = (state.result && state.result.items) || [];
+			var num = parseInt(id, 10);
+			for (var i = 0; i < items.length; i++) {
+				if (parseInt(items[i].id, 10) === num) return items[i];
+			}
+			return null;
+		}
+
+		function renderTable() {
+			updateExportHref();
+			var res = state.result || { items: [], total: 0, page: 1, per_page: 15, total_pages: 1 };
+			var items = Array.isArray(res.items) ? res.items : [];
+			var total = parseInt(res.total, 10) || 0;
+			var page = parseInt(res.page, 10) || 1;
+			var perPage = parseInt(res.per_page, 10) || state.perPage;
+			var totalPages = parseInt(res.total_pages, 10) || 1;
+
+			if (countPill) {
+				countPill.textContent = total === 1 ? '1 certificado' : total + ' certificados';
+			}
+
+			if (!items.length) {
+				tableHost.innerHTML = '' +
+					'<div class="cap-cat-empty">' +
+						'<span class="dashicons dashicons-awards"></span>' +
+						'<h4>Aún no hay certificados en esta vista</h4>' +
+						'<p>Haz clic en <strong>Sincronizar aprobados</strong> para emitir automáticamente a los estudiantes que ya finalizaron cursos en LearnPress, o pulsa <strong>Generar Certificado</strong>.</p>' +
+					'</div>';
+			} else {
+				var rows = items.map(function (c) {
+					var isValid = c.status === 'valid';
+					var avatar = c.avatar_url
+						? '<img src="' + escapeHtml(c.avatar_url) + '" alt="' + escapeHtml(c.student_name) + '" loading="lazy">'
+						: escapeHtml((c.student_name || 'E').substring(0, 1).toUpperCase());
+
+					return '' +
+						'<tr>' +
+							'<td><button type="button" class="cap-cert-code-btn" data-copy-code="' + escapeHtml(c.code) + '" title="Clic para copiar código">' + escapeHtml(c.code) + '</button></td>' +
+							'<td>' +
+								'<div class="cap-stu-person">' +
+									'<div class="cap-stu-avatar">' + avatar + '</div>' +
+									'<div>' +
+										'<strong style="display:block;font-size:13.5px;color:#1e293b;">' + escapeHtml(c.student_name) + '</strong>' +
+										'<span class="cap-stu-email">' + escapeHtml(c.student_email || 'Sin correo') + '</span>' +
+									'</div>' +
+								'</div>' +
+							'</td>' +
+							'<td class="cap-cat-course-cell">' +
+								'<strong style="display:block;font-size:13.5px;color:#1e293b;line-height:1.35;">' + escapeHtml(c.course_title) + '</strong>' +
+								'<span class="cap-cat-stat-sub">' + escapeHtml(c.category_name || 'Formación Continua') + '</span>' +
+							'</td>' +
+							'<td><span class="cap-cert-grade-pill">' + escapeHtml(c.grade_label) + '</span></td>' +
+							'<td class="cap-cat-duration">' + escapeHtml(c.hours_label || '—') + '</td>' +
+							'<td class="cap-cat-duration">' + escapeHtml(c.issued_human) + '</td>' +
+							'<td><span class="cap-cert-status-pill ' + (isValid ? 'is-valid' : 'is-revoked') + '">' + (isValid ? '✓ Válido' : '✕ Anulado') + '</span></td>' +
+							'<td>' +
+								'<div class="cap-cat-actions">' +
+									'<a href="' + escapeHtml(c.public_url) + '" target="_blank" rel="noopener" class="cap-cat-act-btn is-ai" title="Abrir Certificado / Descargar PDF">' +
+										'<span class="dashicons dashicons-awards"></span>' +
+									'</a>' +
+									'<button type="button" class="cap-cat-act-btn is-view" data-cert-detail="' + escapeHtml(c.id) + '" title="Ver detalles y enlace público">' +
+										'<span class="dashicons dashicons-visibility"></span>' +
+									'</button>' +
+									'<button type="button" class="cap-cat-act-btn ' + (isValid ? 'is-revoke' : 'is-restore') + '" data-cert-toggle="' + escapeHtml(c.id) + '" data-next-status="' + (isValid ? 'revoked' : 'valid') + '" title="' + (isValid ? 'Anular certificado' : 'Reactivar certificado') + '">' +
+										'<span class="dashicons ' + (isValid ? 'dashicons-dismiss' : 'dashicons-yes') + '"></span>' +
+									'</button>' +
+									(state.canDelete
+										? '<button type="button" class="cap-cat-act-btn is-ext" data-cert-delete="' + escapeHtml(c.id) + '" title="Eliminar permanentemente"><span class="dashicons dashicons-trash"></span></button>'
+										: '') +
+								'</div>' +
+							'</td>' +
+						'</tr>';
+				}).join('');
+
+				tableHost.innerHTML = '' +
+					'<div class="cap-cat-table-wrap">' +
+						'<table class="cap-cat-table">' +
+							'<thead><tr>' +
+								'<th>Código</th>' +
+								'<th>Estudiante</th>' +
+								'<th>Curso</th>' +
+								'<th>Calificación</th>' +
+								'<th>Horas</th>' +
+								'<th>Fecha emisión</th>' +
+								'<th>Estado</th>' +
+								'<th>Acciones</th>' +
+							'</tr></thead>' +
+							'<tbody>' + rows + '</tbody>' +
+						'</table>' +
+					'</div>';
+			}
+
+			if (footerInfo) {
+				if (total === 0) {
+					footerInfo.textContent = 'Sin certificados para los filtros actuales.';
+				} else {
+					var start = (page - 1) * perPage + 1;
+					var end = Math.min(total, start + items.length - 1);
+					footerInfo.textContent = 'Mostrando ' + start + '–' + end + ' de ' + total + ' certificados';
+				}
+			}
+
+			if (paginationHost) {
+				if (totalPages <= 1) {
+					paginationHost.innerHTML = '';
+				} else {
+					var pHtml = '<button type="button" class="cap-cat-page-btn" data-cert-page="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>Anterior</button>';
+					for (var p = 1; p <= totalPages; p++) {
+						pHtml += '<button type="button" class="cap-cat-page-btn' + (p === page ? ' is-active' : '') + '" data-cert-page="' + p + '">' + p + '</button>';
+					}
+					pHtml += '<button type="button" class="cap-cat-page-btn" data-cert-page="' + (page + 1) + '"' + (page >= totalPages ? ' disabled' : '') + '>Siguiente</button>';
+					paginationHost.innerHTML = pHtml;
+				}
+			}
+		}
+
+		function fetchCertificates(showUpdatedToast) {
+			if (!window.capIaAdmin) return;
+			if (refreshBtn) {
+				refreshBtn.disabled = true;
+				refreshBtn.classList.add('is-spinning');
+			}
+			tableHost.style.opacity = '0.55';
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_list_certificates');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('search', state.search.trim());
+			fd.append('course_id', String(state.courseId));
+			fd.append('status', state.status);
+			fd.append('date', state.date);
+			fd.append('page', String(state.page));
+			fd.append('per_page', String(state.perPage));
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) return;
+					state.result = json.data;
+					if (json.data.kpis) updateKpis(json.data.kpis);
+					renderTable();
+					if (showUpdatedToast) showToast('success', '<strong>✓ Lista de certificados actualizada.</strong>');
+				})
+				.finally(function () {
+					tableHost.style.opacity = '1';
+					if (refreshBtn) {
+						refreshBtn.disabled = false;
+						refreshBtn.classList.remove('is-spinning');
+					}
+				});
+		}
+
+		function openDetailModal(cert) {
+			if (!cert || !detailModal || !detailBody) return;
+			var isValid = cert.status === 'valid';
+
+			detailBody.innerHTML = '' +
+				'<div class="cap-stu-modal-hero">' +
+					'<div class="cap-stu-avatar is-lg"><span class="dashicons dashicons-awards"></span></div>' +
+					'<div>' +
+						'<h3 id="cap-cert-detail-title">Detalles del Certificado</h3>' +
+						'<div class="cap-stu-modal-hero-meta">' + escapeHtml(cert.student_name) + ' · ' + escapeHtml(cert.course_title) + '</div>' +
+					'</div>' +
+				'</div>' +
+				'<div class="cap-cat-modal-content">' +
+					'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">' +
+						'<div>' +
+							'<span class="cap-cert-detail-label">Código de Verificación</span>' +
+							'<button type="button" class="cap-cert-code-btn" data-copy-code="' + escapeHtml(cert.code) + '">' + escapeHtml(cert.code) + ' · Copiar</button>' +
+						'</div>' +
+						'<div>' +
+							'<span class="cap-cert-detail-label">Estado</span>' +
+							'<span class="cap-cert-status-pill ' + (isValid ? 'is-valid' : 'is-revoked') + '">' + (isValid ? '✓ Válido' : '✕ Anulado') + '</span>' +
+						'</div>' +
+					'</div>' +
+					'<div class="cap-cert-detail-grid">' +
+						'<div class="cap-cert-detail-item"><span class="cap-cert-detail-label">Estudiante</span><span class="cap-cert-detail-val">' + escapeHtml(cert.student_name) + '</span><span class="cap-stu-email">' + escapeHtml(cert.student_email || '—') + '</span></div>' +
+						'<div class="cap-cert-detail-item"><span class="cap-cert-detail-label">Calificación</span><span class="cap-cert-detail-val">' + escapeHtml(cert.grade_label) + '</span></div>' +
+						'<div class="cap-cert-detail-item"><span class="cap-cert-detail-label">Horas certificadas</span><span class="cap-cert-detail-val">' + escapeHtml(cert.hours_label || '—') + '</span></div>' +
+						'<div class="cap-cert-detail-item"><span class="cap-cert-detail-label">Instructor</span><span class="cap-cert-detail-val">' + escapeHtml(cert.instructor_name) + '</span></div>' +
+						'<div class="cap-cert-detail-item"><span class="cap-cert-detail-label">Fecha de emisión</span><span class="cap-cert-detail-val">' + escapeHtml(cert.issued_long || cert.issued_human) + '</span></div>' +
+						'<div class="cap-cert-detail-item"><span class="cap-cert-detail-label">Categoría</span><span class="cap-cert-detail-val">' + escapeHtml(cert.category_name || 'Formación Continua') + '</span></div>' +
+					'</div>' +
+					'<span class="cap-cert-detail-label">URL pública de verificación y descarga PDF</span>' +
+					'<div class="cap-cert-copy-row">' +
+						'<input type="text" readonly value="' + escapeHtml(cert.public_url) + '">' +
+						'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-copy-url="' + escapeHtml(cert.public_url) + '">Copiar URL</button>' +
+					'</div>' +
+					'<div class="cap-cat-modal-actions">' +
+						'<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-close-cert-modal="detail">Cerrar</button>' +
+						'<a href="' + escapeHtml(cert.public_url) + '" target="_blank" rel="noopener" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm"><span class="dashicons dashicons-awards"></span> Ver Certificado / Descargar PDF</a>' +
+					'</div>' +
+				'</div>';
+
+			detailModal.hidden = false;
+			detailModal.setAttribute('aria-hidden', 'false');
+		}
+
+		function closeModal(which) {
+			var target = which === 'issue' ? issueModal : detailModal;
+			if (!target) return;
+			target.hidden = true;
+			target.setAttribute('aria-hidden', 'true');
+		}
+
+		// Filters
+		if (searchInput) {
+			searchInput.addEventListener('input', function () {
+				state.search = searchInput.value;
+				state.page = 1;
+				if (state.debounceTimer) clearTimeout(state.debounceTimer);
+				state.debounceTimer = setTimeout(function () { fetchCertificates(false); }, 280);
+			});
+		}
+		if (courseSelect) {
+			courseSelect.addEventListener('change', function () {
+				state.courseId = parseInt(courseSelect.value, 10) || 0;
+				state.page = 1;
+				fetchCertificates(false);
+			});
+		}
+		if (statusSelect) {
+			statusSelect.addEventListener('change', function () {
+				state.status = statusSelect.value;
+				state.page = 1;
+				fetchCertificates(false);
+			});
+		}
+		if (dateInput) {
+			dateInput.addEventListener('change', function () {
+				state.date = dateInput.value;
+				state.page = 1;
+				fetchCertificates(false);
+			});
+		}
+		if (resetBtn) {
+			resetBtn.addEventListener('click', function () {
+				state.search = '';
+				state.courseId = 0;
+				state.status = 'all';
+				state.date = '';
+				state.page = 1;
+				if (searchInput) searchInput.value = '';
+				if (courseSelect) courseSelect.value = '0';
+				if (statusSelect) statusSelect.value = 'all';
+				if (dateInput) dateInput.value = '';
+				fetchCertificates(false);
+			});
+		}
+		if (refreshBtn) {
+			refreshBtn.addEventListener('click', function () { fetchCertificates(true); });
+		}
+
+		// Sync completed LearnPress courses
+		if (syncBtn && window.capIaAdmin) {
+			syncBtn.addEventListener('click', function () {
+				syncBtn.disabled = true;
+				var orig = syncBtn.innerHTML;
+				syncBtn.textContent = 'Sincronizando...';
+
+				var fd = new FormData();
+				fd.append('action', 'cap_ia_sync_certificates');
+				fd.append('nonce', window.capIaAdmin.nonce);
+
+				fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+					.then(function (r) { return r.json(); })
+					.then(function (json) {
+						if (json && json.success && json.data) {
+							showToast('success', '<strong>✓ ' + escapeHtml(json.data.message) + '</strong>');
+							state.page = 1;
+							fetchCertificates(false);
+						} else {
+							showToast('error', escapeHtml((json && json.data && json.data.message) || 'No se pudo sincronizar.'));
+						}
+					})
+					.catch(function () {
+						showToast('error', 'Error de red al sincronizar certificados.');
+					})
+					.finally(function () {
+						syncBtn.disabled = false;
+						syncBtn.innerHTML = orig;
+					});
+			});
+		}
+
+		// Open Issue Modal
+		if (openIssueBtn && issueModal) {
+			openIssueBtn.addEventListener('click', function () {
+				if (ciFeedback) ciFeedback.hidden = true;
+				issueModal.hidden = false;
+				issueModal.setAttribute('aria-hidden', 'false');
+			});
+		}
+
+		// Load course candidates & default metadata when course changes in Issue Modal
+		if (ciCourse && window.capIaAdmin) {
+			ciCourse.addEventListener('change', function () {
+				var cid = parseInt(ciCourse.value, 10) || 0;
+				state.candidates = [];
+				if (ciStudentSelect) {
+					ciStudentSelect.innerHTML = '<option value="0">— Ingreso manual (o espera mientras carga...) —</option>';
+				}
+				if (!cid) return;
+
+				var fd = new FormData();
+				fd.append('action', 'cap_ia_cert_course_candidates');
+				fd.append('nonce', window.capIaAdmin.nonce);
+				fd.append('course_id', String(cid));
+
+				fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+					.then(function (r) { return r.json(); })
+					.then(function (json) {
+						if (!json || !json.success || !json.data) return;
+						var meta = json.data.meta || {};
+						if (ciHours && meta.hours) ciHours.value = meta.hours;
+						if (ciInstructor && meta.instructor) ciInstructor.value = meta.instructor;
+
+						state.candidates = Array.isArray(json.data.students) ? json.data.students : [];
+						if (ciStudentSelect) {
+							var opts = '<option value="0">— Ingresar nombre manualmente —</option>';
+							state.candidates.forEach(function (st) {
+								opts += '<option value="' + escapeHtml(st.user_id) + '">' + escapeHtml(st.name + ' (' + st.email + ') · ' + st.status_label + ' ' + st.progress_pct + '%') + '</option>';
+							});
+							ciStudentSelect.innerHTML = opts;
+						}
+					});
+			});
+		}
+
+		if (ciStudentSelect) {
+			ciStudentSelect.addEventListener('change', function () {
+				var uid = parseInt(ciStudentSelect.value, 10) || 0;
+				if (!uid) return;
+				for (var i = 0; i < state.candidates.length; i++) {
+					if (parseInt(state.candidates[i].user_id, 10) === uid) {
+						if (ciStudentName) ciStudentName.value = state.candidates[i].name || '';
+						if (ciStudentEmail) ciStudentEmail.value = state.candidates[i].email || '';
+						break;
+					}
+				}
+			});
+		}
+
+		// Submit manual issue form
+		if (issueForm && window.capIaAdmin) {
+			issueForm.addEventListener('submit', function (e) {
+				e.preventDefault();
+				if (ciFeedback) ciFeedback.hidden = true;
+				var cid = parseInt(ciCourse ? ciCourse.value : '0', 10) || 0;
+				if (!cid) {
+					if (ciFeedback) {
+						ciFeedback.hidden = false;
+						ciFeedback.className = 'cap-cb-alert is-error';
+						ciFeedback.textContent = 'Debes seleccionar un curso de LearnPress.';
+					}
+					return;
+				}
+
+				if (ciSubmit) {
+					ciSubmit.disabled = true;
+					ciSubmit.textContent = 'Emitiendo...';
+				}
+
+				var fd = new FormData(issueForm);
+				fd.append('action', 'cap_ia_issue_certificate');
+				fd.append('nonce', window.capIaAdmin.nonce);
+
+				fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+					.then(function (r) { return r.json(); })
+					.then(function (json) {
+						if (!json || !json.success || !json.data) {
+							if (ciFeedback) {
+								ciFeedback.hidden = false;
+								ciFeedback.className = 'cap-cb-alert is-error';
+								ciFeedback.textContent = (json && json.data && json.data.message) || 'No se pudo emitir el certificado.';
+							}
+							return;
+						}
+						var cert = json.data.certificate;
+						closeModal('issue');
+						issueForm.reset();
+						if (ciGrade) ciGrade.value = '100';
+						showToast(
+							'success',
+							'<strong>✓ ' + escapeHtml(json.data.message) + '</strong> ' +
+							'<a href="' + escapeHtml(cert.public_url) + '" target="_blank" rel="noopener" style="font-weight:700;margin-left:8px;">Abrir Certificado PDF →</a>'
+						);
+						state.page = 1;
+						fetchCertificates(false);
+					})
+					.catch(function () {
+						if (ciFeedback) {
+							ciFeedback.hidden = false;
+							ciFeedback.className = 'cap-cb-alert is-error';
+							ciFeedback.textContent = 'Error de red al emitir el certificado.';
+						}
+					})
+					.finally(function () {
+						if (ciSubmit) {
+							ciSubmit.disabled = false;
+							ciSubmit.innerHTML = '<span class="dashicons dashicons-awards"></span> Emitir Certificado';
+						}
+					});
+			});
+		}
+
+		// Table clicks
+		tableHost.addEventListener('click', function (e) {
+			var copyCodeBtn = e.target.closest('[data-copy-code]');
+			if (copyCodeBtn) {
+				copyText(copyCodeBtn.getAttribute('data-copy-code'), 'Código ' + copyCodeBtn.getAttribute('data-copy-code'));
+				return;
+			}
+
+			var detailBtn = e.target.closest('[data-cert-detail]');
+			if (detailBtn) {
+				openDetailModal(findCertById(detailBtn.getAttribute('data-cert-detail')));
+				return;
+			}
+
+			var toggleBtn = e.target.closest('[data-cert-toggle]');
+			if (toggleBtn && window.capIaAdmin) {
+				var certId = toggleBtn.getAttribute('data-cert-toggle');
+				var nextStatus = toggleBtn.getAttribute('data-next-status');
+				if (nextStatus === 'revoked' && !window.confirm('¿Deseas anular este certificado? Seguirá registrado pero aparecerá como ANULADO al verificarlo.')) {
+					return;
+				}
+				var fd = new FormData();
+				fd.append('action', 'cap_ia_toggle_certificate');
+				fd.append('nonce', window.capIaAdmin.nonce);
+				fd.append('cert_id', String(certId));
+				fd.append('status', nextStatus);
+
+				fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+					.then(function (r) { return r.json(); })
+					.then(function (json) {
+						if (json && json.success && json.data) {
+							showToast('success', '<strong>✓ ' + escapeHtml(json.data.message) + '</strong>');
+							fetchCertificates(false);
+						}
+					});
+				return;
+			}
+
+			var delBtn = e.target.closest('[data-cert-delete]');
+			if (delBtn && window.capIaAdmin) {
+				if (!window.confirm('¿Eliminar permanentemente este certificado? Esta acción no se puede deshacer.')) {
+					return;
+				}
+				var fdDel = new FormData();
+				fdDel.append('action', 'cap_ia_delete_certificate');
+				fdDel.append('nonce', window.capIaAdmin.nonce);
+				fdDel.append('cert_id', String(delBtn.getAttribute('data-cert-delete')));
+
+				fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fdDel })
+					.then(function (r) { return r.json(); })
+					.then(function (json) {
+						if (json && json.success && json.data) {
+							showToast('success', '<strong>✓ ' + escapeHtml(json.data.message) + '</strong>');
+							fetchCertificates(false);
+						}
+					});
+			}
+		});
+
+		if (paginationHost) {
+			paginationHost.addEventListener('click', function (e) {
+				var btn = e.target.closest('button[data-cert-page]');
+				if (!btn || btn.disabled) return;
+				state.page = parseInt(btn.getAttribute('data-cert-page'), 10) || 1;
+				fetchCertificates(false);
+			});
+		}
+
+		// Modal close & copy events
+		[issueModal, detailModal].forEach(function (m) {
+			if (!m) return;
+			m.addEventListener('click', function (e) {
+				var closeEl = e.target.closest('[data-close-cert-modal]');
+				if (closeEl) {
+					closeModal(closeEl.getAttribute('data-close-cert-modal'));
+					return;
+				}
+				var cpCode = e.target.closest('[data-copy-code]');
+				if (cpCode) {
+					copyText(cpCode.getAttribute('data-copy-code'), 'Código ' + cpCode.getAttribute('data-copy-code'));
+					return;
+				}
+				var cpUrl = e.target.closest('[data-copy-url]');
+				if (cpUrl) {
+					copyText(cpUrl.getAttribute('data-copy-url'), 'Enlace público de verificación');
+				}
+			});
+		});
+
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape') {
+				if (issueModal && !issueModal.hidden) closeModal('issue');
+				if (detailModal && !detailModal.hidden) closeModal('detail');
+			}
+		});
+
+		renderTable();
 	}
 })();

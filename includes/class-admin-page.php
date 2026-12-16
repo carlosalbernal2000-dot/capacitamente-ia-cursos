@@ -34,6 +34,12 @@ class Cap_IA_Admin_Page {
 				'title'       => 'Estudiantes Inscritos',
 				'subtitle'    => 'Consulta inscripciones reales en LearnPress, progreso por curso, estado de finalización y exportación a CSV.',
 			),
+			'certificados'  => array(
+				'label'       => 'Certificados',
+				'icon'        => 'dashicons-awards',
+				'title'       => 'Gestión de Certificados',
+				'subtitle'    => 'Emisión automática al finalizar cursos en LearnPress, verificación pública con código único y descarga en PDF.',
+			),
 			'actualizar'    => array(
 				'label'       => 'Actualizar Curso',
 				'icon'        => 'dashicons-update',
@@ -160,6 +166,8 @@ class Cap_IA_Admin_Page {
 							self::render_cursos_tab( $current );
 						} elseif ( 'estudiantes' === $active_tab ) {
 							self::render_estudiantes_tab( $current, $course_id );
+						} elseif ( 'certificados' === $active_tab ) {
+							self::render_certificados_tab( $current );
 						} elseif ( 'actualizar' === $active_tab ) {
 							self::render_actualizar_tab( $current, $has_api_key, $course_id );
 						} elseif ( 'recursos' === $active_tab ) {
@@ -775,6 +783,262 @@ class Cap_IA_Admin_Page {
 		</div>
 
 		<script type="application/json" id="cap-students-initial-data"><?php echo wp_json_encode( $initial_data, JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
+		<?php
+	}
+
+	/**
+	 * Render Submodule: Gestión de Certificados (KPIs, emisión automática/manual, detalles, PDF y verificación).
+	 */
+	private static function render_certificados_tab( $current ) {
+		$kpis         = Cap_IA_Certificates_Manager::get_kpis();
+		$courses_opts = Cap_IA_Students_Directory::get_courses_filter_options();
+		$initial_list = Cap_IA_Certificates_Manager::query_certificates(
+			array(
+				'page'     => 1,
+				'per_page' => 15,
+			)
+		);
+		$export_base  = add_query_arg(
+			array(
+				'action'   => 'cap_ia_export_certificates_csv',
+				'_wpnonce' => wp_create_nonce( 'cap_ia_export_certificates_csv' ),
+			),
+			admin_url( 'admin-post.php' )
+		);
+		$initial_data = array(
+			'kpis'        => $kpis,
+			'result'      => $initial_list,
+			'export_base' => $export_base,
+			'can_delete'  => current_user_can( 'manage_options' ),
+		);
+		?>
+		<div class="cap-cb-page-head">
+			<div>
+				<h2><?php echo esc_html( $current['title'] ); ?></h2>
+				<p class="cap-cb-page-sub"><?php echo esc_html( $current['subtitle'] ); ?></p>
+			</div>
+			<div class="cap-cb-head-actions">
+				<button type="button" id="cap-cert-sync-btn" class="cap-cb-btn cap-cb-btn-outline" title="Emitir certificados a estudiantes que ya aprobaron o finalizaron cursos en LearnPress">
+					<span class="dashicons dashicons-update-alt"></span>
+					Sincronizar aprobados
+				</button>
+				<button type="button" id="cap-cert-open-issue" class="cap-cb-btn cap-cb-btn-primary">
+					<span class="dashicons dashicons-plus-alt2"></span>
+					Generar Certificado
+				</button>
+			</div>
+		</div>
+
+		<!-- KPI Strip -->
+		<div class="cap-cat-kpi-grid">
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-indigo">
+					<span class="dashicons dashicons-awards"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Total Certificados</span>
+					<strong class="cap-cat-kpi-value" id="cap-cert-kpi-total"><?php echo esc_html( number_format_i18n( (int) $kpis['total'] ) ); ?></strong>
+					<small class="cap-cert-kpi-sub">Todos los tiempos</small>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-emerald">
+					<span class="dashicons dashicons-yes-alt"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Válidos</span>
+					<strong class="cap-cat-kpi-value is-emerald" id="cap-cert-kpi-valid"><?php echo esc_html( number_format_i18n( (int) $kpis['valid'] ) ); ?></strong>
+					<small class="cap-cert-kpi-sub is-emerald" id="cap-cert-kpi-valid-pct"><?php echo esc_html( $kpis['valid_pct'] . '% del total' ); ?></small>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-rose">
+					<span class="dashicons dashicons-dismiss"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Anulados</span>
+					<strong class="cap-cat-kpi-value is-rose" id="cap-cert-kpi-revoked"><?php echo esc_html( number_format_i18n( (int) $kpis['revoked'] ) ); ?></strong>
+					<small class="cap-cert-kpi-sub is-rose" id="cap-cert-kpi-revoked-pct"><?php echo esc_html( $kpis['revoked_pct'] . '% del total' ); ?></small>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-cyan">
+					<span class="dashicons dashicons-calendar-alt"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Emitidos hoy</span>
+					<strong class="cap-cat-kpi-value is-cyan" id="cap-cert-kpi-today"><?php echo esc_html( number_format_i18n( (int) $kpis['today'] ) ); ?></strong>
+					<small class="cap-cert-kpi-sub">Últimas 24 horas</small>
+				</div>
+			</div>
+		</div>
+
+		<div id="cap-cert-toast" class="cap-cb-alert" hidden></div>
+
+		<!-- Filter Bar -->
+		<section class="cap-cb-card cap-cat-filter-card" id="cap-certificates-root">
+			<div class="cap-cat-filters cap-cert-filters">
+				<div class="cap-cat-filter-field cap-cat-search-field">
+					<label for="cap-cert-search">Buscar estudiante o código</label>
+					<div class="cap-cat-input-wrap">
+						<span class="dashicons dashicons-search"></span>
+						<input type="text" id="cap-cert-search" placeholder="Nombre, correo, código CAP-..." autocomplete="off">
+					</div>
+				</div>
+
+				<div class="cap-cat-filter-field">
+					<label for="cap-cert-course">Curso</label>
+					<select id="cap-cert-course">
+						<option value="0">Todos los cursos</option>
+						<?php foreach ( $courses_opts as $opt ) : ?>
+							<option value="<?php echo esc_attr( (string) $opt['id'] ); ?>"><?php echo esc_html( $opt['title'] ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</div>
+
+				<div class="cap-cat-filter-field">
+					<label for="cap-cert-status">Estado</label>
+					<select id="cap-cert-status">
+						<option value="all">Todos los estados</option>
+						<option value="valid">Válidos</option>
+						<option value="revoked">Anulados</option>
+					</select>
+				</div>
+
+				<div class="cap-cat-filter-field">
+					<label for="cap-cert-date">Fecha de emisión</label>
+					<input type="date" id="cap-cert-date" class="cap-cert-date-input">
+				</div>
+
+				<div class="cap-cat-filter-action">
+					<button type="button" id="cap-cert-reset" class="cap-cb-btn cap-cb-btn-outline cap-cat-reset-btn">
+						<span class="dashicons dashicons-image-rotate"></span>
+						Limpiar
+					</button>
+				</div>
+			</div>
+		</section>
+
+		<!-- Certificates Table Card -->
+		<section class="cap-cb-card cap-cat-main-card">
+			<div class="cap-cat-toolbar">
+				<div class="cap-cat-toolbar-left">
+					<h3>Lista de Certificados</h3>
+					<span class="cap-cat-count-pill" id="cap-cert-count-pill">
+						<?php echo esc_html( sprintf( '%d certificados', (int) $initial_list['total'] ) ); ?>
+					</span>
+				</div>
+
+				<div class="cap-cat-toolbar-right">
+					<a href="<?php echo esc_url( $export_base ); ?>" id="cap-cert-export" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm">
+						<span class="dashicons dashicons-upload"></span>
+						Exportar CSV
+					</a>
+					<button type="button" id="cap-cert-refresh" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm cap-cat-icon-only" title="Actualizar lista">
+						<span class="dashicons dashicons-update"></span>
+					</button>
+				</div>
+			</div>
+
+			<div id="cap-cert-table-host" class="cap-cat-view-host"></div>
+
+			<div class="cap-cat-footer">
+				<div class="cap-cat-footer-info" id="cap-cert-footer-info"></div>
+				<div class="cap-cat-pagination" id="cap-cert-pagination"></div>
+			</div>
+		</section>
+
+		<!-- Modal: Issue New Certificate -->
+		<div id="cap-cert-issue-modal" class="cap-cat-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cap-cert-issue-title">
+			<div class="cap-cat-modal-backdrop" data-close-cert-modal="issue"></div>
+			<div class="cap-cat-modal-dialog" style="max-width:640px;">
+				<button type="button" class="cap-cat-modal-close" data-close-cert-modal="issue" aria-label="Cerrar">
+					<span class="dashicons dashicons-no-alt"></span>
+				</button>
+				<div class="cap-stu-modal-hero">
+					<div class="cap-stu-avatar is-lg"><span class="dashicons dashicons-awards"></span></div>
+					<div>
+						<h3 id="cap-cert-issue-title">Generar Nuevo Certificado</h3>
+						<div class="cap-stu-modal-hero-meta">Se generará un código único verificable con marca de agua de Fundación Capacitamente</div>
+					</div>
+				</div>
+				<div class="cap-cat-modal-content">
+					<form id="cap-cert-issue-form" class="cap-cb-form">
+						<div class="cap-cb-grid cap-cb-grid-2">
+							<div class="cap-cb-field cap-cb-span-2">
+								<label for="cap-ci-course">Curso de LearnPress <span class="cap-req">*</span></label>
+								<select id="cap-ci-course" name="course_id" required>
+									<option value="0">— Selecciona un curso —</option>
+									<?php foreach ( $courses_opts as $opt ) : ?>
+										<option value="<?php echo esc_attr( (string) $opt['id'] ); ?>"><?php echo esc_html( $opt['title'] ); ?></option>
+									<?php endforeach; ?>
+								</select>
+							</div>
+
+							<div class="cap-cb-field cap-cb-span-2">
+								<label for="cap-ci-student-select">Estudiante inscrito en el curso</label>
+								<select id="cap-ci-student-select" name="user_id">
+									<option value="0">— Selecciona primero un curso o escribe manualmente abajo —</option>
+								</select>
+							</div>
+
+							<div class="cap-cb-field">
+								<label for="cap-ci-student-name">Nombre completo en el certificado <span class="cap-req">*</span></label>
+								<input type="text" id="cap-ci-student-name" name="student_name" required placeholder="Ej. Tatiana Arias">
+							</div>
+
+							<div class="cap-cb-field">
+								<label for="cap-ci-student-email">Correo electrónico</label>
+								<input type="email" id="cap-ci-student-email" name="student_email" placeholder="correo@ejemplo.com">
+							</div>
+
+							<div class="cap-cb-field">
+								<label for="cap-ci-grade">Calificación final (%)</label>
+								<input type="number" id="cap-ci-grade" name="grade" min="0" max="100" step="0.1" value="100">
+							</div>
+
+							<div class="cap-cb-field">
+								<label for="cap-ci-hours">Duración / Horas certificadas</label>
+								<input type="text" id="cap-ci-hours" name="hours_label" placeholder="Ej. 15 horas académicas">
+							</div>
+
+							<div class="cap-cb-field">
+								<label for="cap-ci-instructor">Instructor certificado</label>
+								<input type="text" id="cap-ci-instructor" name="instructor_name" value="Fundación Capacitamente">
+							</div>
+
+							<div class="cap-cb-field">
+								<label for="cap-ci-signer">Firma Dirección Académica</label>
+								<input type="text" id="cap-ci-signer" name="signer_name" value="Dirección Académica">
+							</div>
+						</div>
+
+						<div id="cap-ci-feedback" class="cap-cb-alert" hidden></div>
+
+						<div class="cap-cat-modal-actions">
+							<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-close-cert-modal="issue">Cancelar</button>
+							<button type="submit" id="cap-ci-submit" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm">
+								<span class="dashicons dashicons-awards"></span>
+								Emitir Certificado
+							</button>
+						</div>
+					</form>
+				</div>
+			</div>
+		</div>
+
+		<!-- Modal: Certificate Details -->
+		<div id="cap-cert-detail-modal" class="cap-cat-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cap-cert-detail-title">
+			<div class="cap-cat-modal-backdrop" data-close-cert-modal="detail"></div>
+			<div class="cap-cat-modal-dialog" style="max-width:650px;">
+				<button type="button" class="cap-cat-modal-close" data-close-cert-modal="detail" aria-label="Cerrar">
+					<span class="dashicons dashicons-no-alt"></span>
+				</button>
+				<div id="cap-cert-detail-body" class="cap-cat-modal-body"></div>
+			</div>
+		</div>
+
+		<script type="application/json" id="cap-certificates-initial-data"><?php echo wp_json_encode( $initial_data, JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
 		<?php
 	}
 

@@ -2355,7 +2355,171 @@
 	font-size: 13.5px;
 }
 
+/* ==========================================================================
+   SUBMÓDULO: GESTIÓN DE CERTIFICADOS
+   ========================================================================== */
+
+.cap-cat-kpi-icon.is-rose {
+	background: #fef2f2;
+	color: #dc2626;
+}
+
+.cap-cat-kpi-value.is-rose {
+	color: #dc2626;
+}
+
+.cap-cert-kpi-sub {
+	display: block;
+	font-size: 11.5px;
+	color: #94a3b8;
+	margin-top: 2px;
+}
+
+.cap-cert-kpi-sub.is-emerald { color: #059669; font-weight: 600; }
+.cap-cert-kpi-sub.is-rose { color: #dc2626; font-weight: 600; }
+
+.cap-cert-filters {
+	grid-template-columns: minmax(210px, 1.8fr) minmax(170px, 1.3fr) minmax(135px, 1fr) minmax(145px, 1fr) auto;
+}
+
+.cap-cert-date-input {
+	width: 100%;
+	height: 40px;
+	border: 1px solid #d7dce6;
+	border-radius: 9px;
+	background: #ffffff;
+	color: #111827;
+	font-size: 13px;
+	padding: 0 11px;
+	box-sizing: border-box;
+}
+
+.cap-cert-code-btn {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 11.5px;
+	font-weight: 700;
+	letter-spacing: 0.03em;
+	color: #4f46e5;
+	background: #eef2ff;
+	border: 1px solid #dbe2ff;
+	padding: 5px 10px;
+	border-radius: 7px;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.cap-cert-code-btn:hover {
+	background: #e0e7ff;
+	border-color: #a5b4fc;
+}
+
+.cap-cert-grade-pill {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 4px 10px;
+	border-radius: 7px;
+	font-size: 12px;
+	font-weight: 700;
+	background: #ecfdf5;
+	color: #059669;
+	border: 1px solid #bbf7d0;
+	white-space: nowrap;
+}
+
+.cap-cert-status-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 11px;
+	border-radius: 7px;
+	font-size: 11px;
+	font-weight: 800;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.cap-cert-status-pill.is-valid {
+	background: #71dd37;
+	color: #ffffff;
+}
+
+.cap-cert-status-pill.is-revoked {
+	background: #ef4444;
+	color: #ffffff;
+}
+
+.cap-cat-act-btn.is-revoke {
+	background: #fff1f2;
+	color: #dc2626 !important;
+	border: 1px solid #fecdd3;
+}
+
+.cap-cat-act-btn.is-revoke:hover {
+	background: #ffe4e6;
+}
+
+.cap-cat-act-btn.is-restore {
+	background: #ecfdf5;
+	color: #059669 !important;
+	border: 1px solid #a7f3d0;
+}
+
+.cap-cert-detail-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 14px;
+	margin: 14px 0 18px;
+}
+
+.cap-cert-detail-item {
+	background: #f8fafc;
+	border: 1px solid #e6e8f0;
+	border-radius: 10px;
+	padding: 11px 13px;
+}
+
+.cap-cert-detail-label {
+	display: block;
+	font-size: 10.5px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: #64748b;
+	margin-bottom: 4px;
+}
+
+.cap-cert-detail-val {
+	font-size: 13.5px;
+	font-weight: 700;
+	color: #1e293b;
+}
+
+.cap-cert-copy-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 14px;
+}
+
+.cap-cert-copy-row input {
+	flex: 1;
+	height: 38px;
+	border: 1px solid #d7dce6;
+	border-radius: 8px;
+	background: #f8fafc;
+	padding: 0 12px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 12.5px;
+	color: #1e293b;
+}
+
 @media (max-width: 1220px) {
+	.cap-cert-filters {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
 	.cap-stu-filters {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
