@@ -28,6 +28,7 @@
 	document.addEventListener('DOMContentLoaded', function () {
 		initSettingsTab();
 		initCreateCourseTab();
+		initCoursesCatalogTab();
 		initUpdateCourseTab();
 		initResourcesTab();
 	});
@@ -1537,5 +1538,647 @@
 					});
 			});
 		}
+		if (form.dataset && form.dataset.preselected && parseInt(form.dataset.preselected, 10) > 0) {
+			courseSelect.dispatchEvent(new Event('change'));
+		}
+	}
+
+	/* =========================================================================
+	   TAB: VER CURSOS (CATÁLOGO PRO — LISTA + CUADRÍCULA + VISTA RÁPIDA)
+	   ========================================================================= */
+	function initCoursesCatalogTab() {
+		var root = document.getElementById('cap-courses-catalog-root');
+		var dataEl = document.getElementById('cap-courses-initial-data');
+		var viewHost = document.getElementById('cap-cat-view-host');
+		if (!root || !dataEl || !viewHost) return;
+
+		var initialPayload = { courses: [], categories: [], summary: { total: 0, published: 0, drafts: 0, students: 0 } };
+		try {
+			initialPayload = JSON.parse(dataEl.textContent || '{}');
+		} catch (e) {
+			initialPayload = { courses: [], categories: [], summary: { total: 0, published: 0, drafts: 0, students: 0 } };
+		}
+
+		var searchInput = document.getElementById('cap-cat-search');
+		var categorySelect = document.getElementById('cap-cat-category');
+		var levelSelect = document.getElementById('cap-cat-level');
+		var statusSelect = document.getElementById('cap-cat-status');
+		var resetBtn = document.getElementById('cap-cat-reset');
+		var perPageSelect = document.getElementById('cap-cat-perpage');
+		var sortSelect = document.getElementById('cap-cat-sort');
+		var refreshBtn = document.getElementById('cap-cat-refresh');
+		var countPill = document.getElementById('cap-cat-count-pill');
+		var footerInfo = document.getElementById('cap-cat-footer-info');
+		var paginationHost = document.getElementById('cap-cat-pagination');
+		var toastBox = document.getElementById('cap-cat-toast');
+		var viewButtons = document.querySelectorAll('.cap-cat-view-btn');
+
+		var kpiTotal = document.getElementById('cap-kpi-total');
+		var kpiPublished = document.getElementById('cap-kpi-published');
+		var kpiDrafts = document.getElementById('cap-kpi-drafts');
+		var kpiStudents = document.getElementById('cap-kpi-students');
+
+		var modal = document.getElementById('cap-cat-modal');
+		var modalBody = document.getElementById('cap-cat-modal-body');
+
+		var savedView = 'list';
+		try {
+			var pref = window.localStorage.getItem('cap_ia_courses_view');
+			if (pref === 'grid' || pref === 'list') savedView = pref;
+		} catch (e) { /* ignore */ }
+
+		var state = {
+			courses: Array.isArray(initialPayload.courses) ? initialPayload.courses : [],
+			view: savedView,
+			search: '',
+			category: 'all',
+			level: 'all',
+			status: 'all',
+			sort: 'modified_desc',
+			perPage: 10,
+			page: 1,
+			toastTimer: null
+		};
+
+		function showToast(type, message) {
+			if (!toastBox) return;
+			if (state.toastTimer) clearTimeout(state.toastTimer);
+			toastBox.hidden = false;
+			toastBox.className = 'cap-cb-alert is-' + type;
+			toastBox.innerHTML = message;
+			state.toastTimer = setTimeout(function () {
+				toastBox.hidden = true;
+			}, 4500);
+		}
+
+		function updateKPIs() {
+			var total = state.courses.length;
+			var pub = 0;
+			var drafts = 0;
+			var stu = 0;
+			state.courses.forEach(function (c) {
+				if (c.status === 'publish') pub++;
+				else drafts++;
+				stu += (parseInt(c.students, 10) || 0);
+			});
+			if (kpiTotal) kpiTotal.textContent = String(total);
+			if (kpiPublished) kpiPublished.textContent = String(pub);
+			if (kpiDrafts) kpiDrafts.textContent = String(drafts);
+			if (kpiStudents) kpiStudents.textContent = stu.toLocaleString('es-EC');
+		}
+
+		function getFilteredCourses() {
+			var q = state.search.trim().toLowerCase();
+			var list = state.courses.filter(function (c) {
+				if (state.category !== 'all') {
+					var cats = Array.isArray(c.categories) ? c.categories : [];
+					if (cats.indexOf(state.category) === -1) return false;
+				}
+				if (state.level !== 'all') {
+					if (state.level === 'all_levels') {
+						if (c.level_key !== 'all') return false;
+					} else if (c.level_key !== state.level) {
+						return false;
+					}
+				}
+				if (state.status !== 'all' && c.status !== state.status) {
+					return false;
+				}
+				if (q !== '') {
+					var hay = [
+						c.title,
+						c.category_text,
+						c.author,
+						String(c.id),
+						c.level_label,
+						c.excerpt
+					].join(' ').toLowerCase();
+					if (hay.indexOf(q) === -1) return false;
+				}
+				return true;
+			});
+
+			list.sort(function (a, b) {
+				switch (state.sort) {
+					case 'title_asc':
+						return String(a.title || '').localeCompare(String(b.title || ''), 'es', { sensitivity: 'base' });
+					case 'students_desc':
+						return (b.students || 0) - (a.students || 0) || (b.modified_ts || 0) - (a.modified_ts || 0);
+					case 'modules_desc':
+						return (b.modules || 0) - (a.modules || 0) || (b.lessons || 0) - (a.lessons || 0);
+					case 'status_asc':
+						if (a.status === b.status) return (b.modified_ts || 0) - (a.modified_ts || 0);
+						return a.status === 'publish' ? -1 : 1;
+					case 'modified_desc':
+					default:
+						return (b.modified_ts || 0) - (a.modified_ts || 0);
+				}
+			});
+
+			return list;
+		}
+
+		function levelBadgeClass(levelKey) {
+			if (levelKey === 'beginner') return 'is-beginner';
+			if (levelKey === 'intermediate') return 'is-intermediate';
+			if (levelKey === 'expert') return 'is-expert';
+			return 'is-all';
+		}
+
+		function renderThumbHtml(c, isGrid) {
+			if (c.thumbnail) {
+				return '<img src="' + escapeHtml(c.thumbnail) + '" alt="' + escapeHtml(c.title) + '" loading="lazy">';
+			}
+			if (isGrid) {
+				return '<div class="cap-cat-cover-placeholder"><span class="dashicons dashicons-welcome-learn-more"></span><span>Fundación Capacitamente</span></div>';
+			}
+			return '<span class="dashicons dashicons-welcome-learn-more"></span>';
+		}
+
+		function renderStatusToggle(c) {
+			var isPub = c.status === 'publish';
+			var disabledAttr = c.can_edit ? '' : ' disabled';
+			return '' +
+				'<div class="cap-cat-status-wrap">' +
+					'<label class="cap-cat-switch" title="' + (isPub ? 'Desactivar (pasar a borrador)' : 'Activar (publicar curso)') + '">' +
+						'<input type="checkbox" class="cap-cat-status-toggle" data-course-id="' + escapeHtml(c.id) + '"' + (isPub ? ' checked' : '') + disabledAttr + '>' +
+						'<span class="cap-cat-slider"></span>' +
+					'</label>' +
+					'<span class="cap-cat-status-text ' + (isPub ? 'is-publish' : '') + '">' + escapeHtml(isPub ? 'Activo' : c.status_label) + '</span>' +
+				'</div>';
+		}
+
+		function renderListView(items) {
+			var rowsHtml = items.map(function (c) {
+				var subCounts = (c.lessons || 0) + ' lec · ' + (c.quizzes || 0) + ' quiz';
+				return '' +
+					'<tr data-course-id="' + escapeHtml(c.id) + '">' +
+						'<td>' +
+							'<div class="cap-cat-thumb" data-preview-id="' + escapeHtml(c.id) + '" title="Vista rápida del curso">' +
+								renderThumbHtml(c, false) +
+							'</div>' +
+						'</td>' +
+						'<td class="cap-cat-course-cell">' +
+							'<button type="button" class="cap-cat-course-title" data-preview-id="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + '</button>' +
+							'<div class="cap-cat-course-meta">' +
+								'<span>' + escapeHtml(c.category_text) + '</span>' +
+								'<span>·</span>' +
+								'<span>' + escapeHtml(c.author) + '</span>' +
+								'<span class="cap-cat-price-chip ' + (c.is_free ? 'is-free' : 'is-paid') + '">' + escapeHtml(c.price) + '</span>' +
+							'</div>' +
+						'</td>' +
+						'<td>' +
+							'<span class="cap-cat-level-pill ' + levelBadgeClass(c.level_key) + '">' + escapeHtml(c.level_label) + '</span>' +
+						'</td>' +
+						'<td class="cap-cat-duration">' + escapeHtml(c.duration) + '</td>' +
+						'<td class="cap-cat-stat-cell">' +
+							'<span class="cap-cat-num-badge is-cyan" title="' + escapeHtml(subCounts) + '">' + escapeHtml(c.modules) + '</span>' +
+							'<span class="cap-cat-stat-sub">' + escapeHtml(subCounts) + '</span>' +
+						'</td>' +
+						'<td class="cap-cat-stat-cell">' +
+							'<span class="cap-cat-num-badge is-indigo">' + escapeHtml(c.students) + '</span>' +
+						'</td>' +
+						'<td>' + renderStatusToggle(c) + '</td>' +
+						'<td>' +
+							'<div class="cap-cat-actions">' +
+								'<button type="button" class="cap-cat-act-btn is-view" data-preview-id="' + escapeHtml(c.id) + '" title="Vista rápida y temario">' +
+									'<span class="dashicons dashicons-visibility"></span>' +
+								'</button>' +
+								'<a href="' + escapeHtml(c.update_ia_url) + '" class="cap-cat-act-btn is-ai" title="Actualizar curso con IA">' +
+									'<span class="dashicons dashicons-edit"></span>' +
+								'</a>' +
+								'<a href="' + escapeHtml(c.resources_url) + '" class="cap-cat-act-btn is-res" title="Generar recursos y guiones">' +
+									'<span class="dashicons dashicons-media-document"></span>' +
+								'</a>' +
+								'<a href="' + escapeHtml(c.view_url) + '" class="cap-cat-act-btn is-ext" target="_blank" rel="noopener" title="Abrir curso en la web">' +
+									'<span class="dashicons dashicons-external"></span>' +
+								'</a>' +
+							'</div>' +
+						'</td>' +
+					'</tr>';
+			}).join('');
+
+			return '' +
+				'<div class="cap-cat-table-wrap">' +
+					'<table class="cap-cat-table">' +
+						'<thead>' +
+							'<tr>' +
+								'<th>Portada</th>' +
+								'<th class="is-sortable" data-sort="title_asc">Curso ↕</th>' +
+								'<th>Nivel</th>' +
+								'<th>Duración</th>' +
+								'<th class="is-sortable" data-sort="modules_desc">Módulos ↕</th>' +
+								'<th class="is-sortable" data-sort="students_desc">Estudiantes ↕</th>' +
+								'<th class="is-sortable" data-sort="status_asc">Estado ↕</th>' +
+								'<th>Acciones</th>' +
+							'</tr>' +
+						'</thead>' +
+						'<tbody>' + rowsHtml + '</tbody>' +
+					'</table>' +
+				'</div>';
+		}
+
+		function renderGridView(items) {
+			var cardsHtml = items.map(function (c) {
+				var isPub = c.status === 'publish';
+				return '' +
+					'<article class="cap-cat-card" data-course-id="' + escapeHtml(c.id) + '">' +
+						'<div class="cap-cat-card-cover" data-preview-id="' + escapeHtml(c.id) + '" title="Ver detalle y temario">' +
+							renderThumbHtml(c, true) +
+							'<div class="cap-cat-cover-badges">' +
+								'<span class="cap-cat-level-pill ' + levelBadgeClass(c.level_key) + '">' + escapeHtml(c.level_label) + '</span>' +
+								'<span class="cap-cat-cover-status ' + (isPub ? 'is-publish' : 'is-draft') + '">' + escapeHtml(isPub ? 'Publicado' : c.status_label) + '</span>' +
+							'</div>' +
+							'<span class="cap-cat-cover-price ' + (c.is_free ? 'is-free' : '') + '">' + escapeHtml(c.price) + '</span>' +
+						'</div>' +
+						'<div class="cap-cat-card-body">' +
+							'<div class="cap-cat-card-cat" title="' + escapeHtml(c.category_text) + '">' + escapeHtml(c.category_text) + '</div>' +
+							'<h4 class="cap-cat-card-title" data-preview-id="' + escapeHtml(c.id) + '">' + escapeHtml(c.title) + '</h4>' +
+							'<div class="cap-cat-card-author">' +
+								'<span>Por ' + escapeHtml(c.author) + '</span>' +
+								'<span>#' + escapeHtml(c.id) + '</span>' +
+							'</div>' +
+							'<div class="cap-cat-card-metrics">' +
+								'<div class="cap-cat-metric-chip" title="Duración"><span class="dashicons dashicons-clock"></span><span>' + escapeHtml(c.duration) + '</span></div>' +
+								'<div class="cap-cat-metric-chip" title="Módulos / Unidades"><span class="dashicons dashicons-networking"></span><span>' + escapeHtml(c.modules) + ' mód · ' + escapeHtml(c.lessons) + ' lec</span></div>' +
+								'<div class="cap-cat-metric-chip" title="Cuestionarios"><span class="dashicons dashicons-editor-help"></span><span>' + escapeHtml(c.quizzes) + ' cuest.</span></div>' +
+								'<div class="cap-cat-metric-chip" title="Estudiantes inscritos"><span class="dashicons dashicons-groups"></span><span>' + escapeHtml(c.students) + ' estud.</span></div>' +
+							'</div>' +
+						'</div>' +
+						'<div class="cap-cat-card-footer">' +
+							renderStatusToggle(c) +
+							'<div class="cap-cat-actions">' +
+								'<button type="button" class="cap-cat-act-btn is-view" data-preview-id="' + escapeHtml(c.id) + '" title="Vista rápida y temario">' +
+									'<span class="dashicons dashicons-visibility"></span>' +
+								'</button>' +
+								'<a href="' + escapeHtml(c.update_ia_url) + '" class="cap-cat-act-btn is-ai" title="Actualizar con IA">' +
+									'<span class="dashicons dashicons-edit"></span>' +
+								'</a>' +
+								'<a href="' + escapeHtml(c.resources_url) + '" class="cap-cat-act-btn is-res" title="Recursos y guiones">' +
+									'<span class="dashicons dashicons-media-document"></span>' +
+								'</a>' +
+								'<a href="' + escapeHtml(c.view_url) + '" class="cap-cat-act-btn is-ext" target="_blank" rel="noopener" title="Abrir curso en la web">' +
+									'<span class="dashicons dashicons-external"></span>' +
+								'</a>' +
+							'</div>' +
+						'</div>' +
+					'</article>';
+			}).join('');
+
+			return '<div class="cap-cat-grid">' + cardsHtml + '</div>';
+		}
+
+		function renderPagination(totalItems, totalPages, startIdx, endIdx) {
+			if (footerInfo) {
+				if (totalItems === 0) {
+					footerInfo.textContent = 'Sin resultados para los filtros actuales.';
+				} else {
+					footerInfo.textContent = 'Mostrando ' + (startIdx + 1) + '–' + endIdx + ' de ' + totalItems + ' cursos';
+				}
+			}
+
+			if (!paginationHost) return;
+			if (totalPages <= 1) {
+				paginationHost.innerHTML = '';
+				return;
+			}
+
+			var html = '<button type="button" class="cap-cat-page-btn" data-page="' + (state.page - 1) + '"' + (state.page <= 1 ? ' disabled' : '') + '>Anterior</button>';
+
+			var maxButtons = 5;
+			var startPage = Math.max(1, state.page - 2);
+			var endPage = Math.min(totalPages, startPage + maxButtons - 1);
+			if (endPage - startPage + 1 < maxButtons) {
+				startPage = Math.max(1, endPage - maxButtons + 1);
+			}
+
+			for (var p = startPage; p <= endPage; p++) {
+				html += '<button type="button" class="cap-cat-page-btn' + (p === state.page ? ' is-active' : '') + '" data-page="' + p + '">' + p + '</button>';
+			}
+
+			html += '<button type="button" class="cap-cat-page-btn" data-page="' + (state.page + 1) + '"' + (state.page >= totalPages ? ' disabled' : '') + '>Siguiente</button>';
+			paginationHost.innerHTML = html;
+		}
+
+		function syncViewButtons() {
+			viewButtons.forEach(function (btn) {
+				btn.classList.toggle('is-active', btn.getAttribute('data-view') === state.view);
+			});
+		}
+
+		function render() {
+			syncViewButtons();
+			var filtered = getFilteredCourses();
+			var total = filtered.length;
+			var perPage = state.perPage;
+			var totalPages = Math.max(1, Math.ceil(total / perPage));
+			if (state.page > totalPages) state.page = totalPages;
+
+			var startIdx = (state.page - 1) * perPage;
+			var endIdx = Math.min(total, startIdx + perPage);
+			var pageItems = filtered.slice(startIdx, endIdx);
+
+			if (countPill) {
+				countPill.textContent = total === 1 ? '1 curso' : total + ' cursos';
+			}
+
+			if (pageItems.length === 0) {
+				viewHost.innerHTML = '' +
+					'<div class="cap-cat-empty">' +
+						'<span class="dashicons dashicons-search"></span>' +
+						'<h4>No se encontraron cursos</h4>' +
+						'<p>Prueba limpiando los filtros o crea un nuevo curso con Inteligencia Artificial.</p>' +
+					'</div>';
+			} else if (state.view === 'grid') {
+				viewHost.innerHTML = renderGridView(pageItems);
+			} else {
+				viewHost.innerHTML = renderListView(pageItems);
+			}
+
+			renderPagination(total, totalPages, startIdx, endIdx);
+		}
+
+		function findCourseById(id) {
+			var num = parseInt(id, 10);
+			for (var i = 0; i < state.courses.length; i++) {
+				if (parseInt(state.courses[i].id, 10) === num) return state.courses[i];
+			}
+			return null;
+		}
+
+		function openPreviewModal(courseId) {
+			var c = findCourseById(courseId);
+			if (!c || !modal || !modalBody) return;
+
+			var heroMedia = c.thumbnail
+				? '<img src="' + escapeHtml(c.thumbnail) + '" alt="' + escapeHtml(c.title) + '">'
+				: '';
+
+			modalBody.innerHTML = '' +
+				'<div class="cap-cat-modal-hero">' +
+					heroMedia +
+					'<div class="cap-cat-modal-hero-overlay">' +
+						'<div><span class="cap-cat-level-pill ' + levelBadgeClass(c.level_key) + '">' + escapeHtml(c.level_label) + '</span></div>' +
+						'<h3 id="cap-cat-modal-title">' + escapeHtml(c.title) + '</h3>' +
+						'<div class="cap-cat-modal-hero-sub">' + escapeHtml(c.category_text) + ' · Por ' + escapeHtml(c.author) + ' · Actualizado ' + escapeHtml(c.modified_label) + '</div>' +
+					'</div>' +
+				'</div>' +
+				'<div class="cap-cat-modal-content">' +
+					'<div class="cap-cat-modal-stats">' +
+						'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-clock"></span>' + escapeHtml(c.duration) + '</span>' +
+						'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-networking"></span>' + escapeHtml(c.modules) + ' módulos · ' + escapeHtml(c.lessons) + ' lecciones</span>' +
+						'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-editor-help"></span>' + escapeHtml(c.quizzes) + ' cuestionarios</span>' +
+						'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-groups"></span>' + escapeHtml(c.students) + ' estudiantes</span>' +
+						'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-tag"></span>' + escapeHtml(c.price) + ' · ' + escapeHtml(c.status_label) + '</span>' +
+					'</div>' +
+					(c.excerpt ? '<p class="cap-cat-modal-desc">' + escapeHtml(c.excerpt) + '</p>' : '') +
+					'<div class="cap-cat-modal-curriculum" id="cap-cat-modal-curriculum">' +
+						'<h4>Estructura del curso en LearnPress</h4>' +
+						'<p class="cap-cb-muted">Cargando unidades, lecciones y cuestionarios...</p>' +
+					'</div>' +
+					'<div class="cap-cat-modal-actions">' +
+						'<a href="' + escapeHtml(c.view_url) + '" target="_blank" rel="noopener" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm"><span class="dashicons dashicons-external"></span> Abrir en la web</a>' +
+						(c.edit_lp_url ? '<a href="' + escapeHtml(c.edit_lp_url) + '" target="_blank" rel="noopener" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm"><span class="dashicons dashicons-admin-tools"></span> Editar en LearnPress</a>' : '') +
+						'<a href="' + escapeHtml(c.resources_url) + '" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm"><span class="dashicons dashicons-media-document"></span> Recursos y Guiones</a>' +
+						'<a href="' + escapeHtml(c.update_ia_url) + '" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm"><span class="dashicons dashicons-update"></span> Actualizar con IA</a>' +
+					'</div>' +
+				'</div>';
+
+			modal.hidden = false;
+			modal.setAttribute('aria-hidden', 'false');
+
+			var currHost = document.getElementById('cap-cat-modal-curriculum');
+			if (!currHost || !window.capIaAdmin) return;
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_load_course_structure');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('course_id', String(c.id));
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) {
+						currHost.innerHTML = '<h4>Estructura del curso en LearnPress</h4><p class="cap-cb-muted">No se pudo cargar el temario.</p>';
+						return;
+					}
+					var sections = json.data.sections || [];
+					if (!sections.length) {
+						currHost.innerHTML = '<h4>Estructura del curso en LearnPress</h4><p class="cap-cb-muted">Este curso aún no tiene unidades registradas en LearnPress.</p>';
+						return;
+					}
+					var html = '<h4>Estructura del curso (' + sections.length + ' unidades)</h4>';
+					sections.forEach(function (sec, idx) {
+						html += '<div class="cap-cat-curr-unit">';
+						html += '<div class="cap-cat-curr-unit-head">' + escapeHtml(sec.titulo || ('Unidad ' + (idx + 1))) + '</div>';
+						html += '<ul class="cap-cat-curr-list">';
+						(sec.lecciones || []).forEach(function (l) {
+							html += '<li><span class="cap-cat-curr-item-left"><span class="dashicons dashicons-media-text"></span>' + escapeHtml(l.titulo) + '</span><span class="cap-cb-muted">' + escapeHtml(l.duracion || '') + '</span></li>';
+						});
+						(sec.cuestionarios || []).forEach(function (q) {
+							var qCnt = Array.isArray(q.preguntas) ? q.preguntas.length : 0;
+							html += '<li><span class="cap-cat-curr-item-left is-quiz"><span class="dashicons dashicons-editor-help"></span>' + escapeHtml(q.titulo) + '</span><span class="cap-cb-muted">' + qCnt + ' preg.</span></li>';
+						});
+						if ((!sec.lecciones || !sec.lecciones.length) && (!sec.cuestionarios || !sec.cuestionarios.length)) {
+							html += '<li class="cap-cb-muted">Sin lecciones ni cuestionarios en esta unidad.</li>';
+						}
+						html += '</ul></div>';
+					});
+					currHost.innerHTML = html;
+				})
+				.catch(function () {
+					currHost.innerHTML = '<h4>Estructura del curso en LearnPress</h4><p class="cap-cb-muted">Error al consultar el temario.</p>';
+				});
+		}
+
+		function closePreviewModal() {
+			if (!modal) return;
+			modal.hidden = true;
+			modal.setAttribute('aria-hidden', 'true');
+		}
+
+		function handleStatusToggle(inputEl) {
+			var courseId = parseInt(inputEl.getAttribute('data-course-id'), 10);
+			var course = findCourseById(courseId);
+			if (!course || !window.capIaAdmin) return;
+
+			var targetStatus = inputEl.checked ? 'publish' : 'draft';
+			inputEl.disabled = true;
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_toggle_course_status');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('course_id', String(courseId));
+			fd.append('status', targetStatus);
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) {
+						inputEl.checked = !inputEl.checked;
+						showToast('error', '<strong>Error:</strong> ' + escapeHtml((json && json.data && json.data.message) || 'No se pudo actualizar el estado.'));
+						return;
+					}
+					course.status = json.data.status;
+					course.status_label = json.data.status_label;
+					if (json.data.view_url) course.view_url = json.data.view_url;
+					updateKPIs();
+					render();
+					showToast('success', '<strong>✓ ' + escapeHtml(course.title) + ':</strong> ' + escapeHtml(json.data.message));
+				})
+				.catch(function () {
+					inputEl.checked = !inputEl.checked;
+					showToast('error', '<strong>Error de red:</strong> No se pudo cambiar el estado del curso.');
+				})
+				.finally(function () {
+					inputEl.disabled = false;
+				});
+		}
+
+		// Event listeners
+		if (searchInput) {
+			searchInput.addEventListener('input', function () {
+				state.search = searchInput.value;
+				state.page = 1;
+				render();
+			});
+		}
+		if (categorySelect) {
+			categorySelect.addEventListener('change', function () {
+				state.category = categorySelect.value;
+				state.page = 1;
+				render();
+			});
+		}
+		if (levelSelect) {
+			levelSelect.addEventListener('change', function () {
+				state.level = levelSelect.value;
+				state.page = 1;
+				render();
+			});
+		}
+		if (statusSelect) {
+			statusSelect.addEventListener('change', function () {
+				state.status = statusSelect.value;
+				state.page = 1;
+				render();
+			});
+		}
+		if (perPageSelect) {
+			perPageSelect.addEventListener('change', function () {
+				state.perPage = parseInt(perPageSelect.value, 10) || 10;
+				state.page = 1;
+				render();
+			});
+		}
+		if (sortSelect) {
+			sortSelect.addEventListener('change', function () {
+				state.sort = sortSelect.value;
+				state.page = 1;
+				render();
+			});
+		}
+		if (resetBtn) {
+			resetBtn.addEventListener('click', function () {
+				state.search = '';
+				state.category = 'all';
+				state.level = 'all';
+				state.status = 'all';
+				state.sort = 'modified_desc';
+				state.page = 1;
+				if (searchInput) searchInput.value = '';
+				if (categorySelect) categorySelect.value = 'all';
+				if (levelSelect) levelSelect.value = 'all';
+				if (statusSelect) statusSelect.value = 'all';
+				if (sortSelect) sortSelect.value = 'modified_desc';
+				render();
+			});
+		}
+
+		viewButtons.forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				var v = btn.getAttribute('data-view');
+				if (v !== 'list' && v !== 'grid') return;
+				state.view = v;
+				try { window.localStorage.setItem('cap_ia_courses_view', v); } catch (e) { /* ignore */ }
+				render();
+			});
+		});
+
+		if (refreshBtn && window.capIaAdmin) {
+			refreshBtn.addEventListener('click', function () {
+				refreshBtn.disabled = true;
+				refreshBtn.classList.add('is-spinning');
+				var fd = new FormData();
+				fd.append('action', 'cap_ia_list_courses');
+				fd.append('nonce', window.capIaAdmin.nonce);
+
+				fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+					.then(function (r) { return r.json(); })
+					.then(function (json) {
+						if (json && json.success && json.data && Array.isArray(json.data.courses)) {
+							state.courses = json.data.courses;
+							updateKPIs();
+							render();
+							showToast('success', '<strong>✓ Catálogo actualizado:</strong> ' + state.courses.length + ' cursos sincronizados desde LearnPress.');
+						}
+					})
+					.catch(function () {
+						showToast('error', 'No se pudo recargar el listado de cursos.');
+					})
+					.finally(function () {
+						refreshBtn.disabled = false;
+						refreshBtn.classList.remove('is-spinning');
+					});
+			});
+		}
+
+		viewHost.addEventListener('click', function (e) {
+			var sortTh = e.target.closest('th[data-sort]');
+			if (sortTh) {
+				state.sort = sortTh.getAttribute('data-sort');
+				if (sortSelect) sortSelect.value = state.sort;
+				state.page = 1;
+				render();
+				return;
+			}
+
+			var previewTrigger = e.target.closest('[data-preview-id]');
+			if (previewTrigger) {
+				openPreviewModal(previewTrigger.getAttribute('data-preview-id'));
+			}
+		});
+
+		viewHost.addEventListener('change', function (e) {
+			if (e.target && e.target.classList && e.target.classList.contains('cap-cat-status-toggle')) {
+				handleStatusToggle(e.target);
+			}
+		});
+
+		if (paginationHost) {
+			paginationHost.addEventListener('click', function (e) {
+				var btn = e.target.closest('button[data-page]');
+				if (!btn || btn.disabled) return;
+				state.page = parseInt(btn.getAttribute('data-page'), 10) || 1;
+				render();
+				root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			});
+		}
+
+		if (modal) {
+			modal.addEventListener('click', function (e) {
+				if (e.target && e.target.closest('[data-close-modal="1"]')) {
+					closePreviewModal();
+				}
+			});
+			document.addEventListener('keydown', function (e) {
+				if (e.key === 'Escape' && !modal.hidden) {
+					closePreviewModal();
+				}
+			});
+		}
+
+		updateKPIs();
+		render();
 	}
 })();

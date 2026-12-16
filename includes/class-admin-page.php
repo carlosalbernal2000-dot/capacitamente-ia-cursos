@@ -22,6 +22,12 @@ class Cap_IA_Admin_Page {
 				'title'       => 'Crear Curso con IA',
 				'subtitle'    => 'Genera estructura, contenidos, actividades, evaluaciones y retroalimentaciones con validación humana previa a borrador en LearnPress.',
 			),
+			'cursos'        => array(
+				'label'       => 'Ver Cursos',
+				'icon'        => 'dashicons-book-alt',
+				'title'       => 'Catálogo de Cursos',
+				'subtitle'    => 'Explora, filtra y gestiona todos los cursos de Fundación Capacitamente en vista de lista o cuadrícula.',
+			),
 			'actualizar'    => array(
 				'label'       => 'Actualizar Curso',
 				'icon'        => 'dashicons-update',
@@ -144,10 +150,12 @@ class Cap_IA_Admin_Page {
 						<?php
 						if ( 'crear' === $active_tab ) {
 							self::render_crear_tab( $current, $has_api_key );
+						} elseif ( 'cursos' === $active_tab ) {
+							self::render_cursos_tab( $current );
 						} elseif ( 'actualizar' === $active_tab ) {
 							self::render_actualizar_tab( $current, $has_api_key, $course_id );
 						} elseif ( 'recursos' === $active_tab ) {
-							self::render_recursos_tab( $current, $has_api_key );
+							self::render_recursos_tab( $current, $has_api_key, $course_id );
 						} elseif ( 'metricas' === $active_tab ) {
 							self::render_metricas_tab( $current );
 						} elseif ( 'configuracion' === $active_tab ) {
@@ -207,7 +215,7 @@ class Cap_IA_Admin_Page {
 					<span class="dashicons dashicons-clock"></span>
 					<span id="cap-ia-timer-text">00:00</span>
 				</span>
-				<a href="<?php echo esc_url( home_url( '/course-builder/courses/' ) ); ?>" class="cap-cb-btn cap-cb-btn-outline" target="_blank" rel="noopener">
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=cursos' ) ); ?>" class="cap-cb-btn cap-cb-btn-outline">
 					Ver Cursos
 				</a>
 			</div>
@@ -357,6 +365,207 @@ class Cap_IA_Admin_Page {
 	}
 
 	/**
+	 * Render Submodule: Catálogo de Cursos (Vista Lista y Cuadrícula + Filtros + Vista Rápida).
+	 */
+	private static function render_cursos_tab( $current ) {
+		$catalog    = Cap_IA_Courses_Catalog::get_catalog_payload();
+		$summary    = $catalog['summary'];
+		$categories = $catalog['categories'];
+		$export_url = wp_nonce_url(
+			admin_url( 'admin-post.php?action=cap_ia_export_courses_csv' ),
+			'cap_ia_export_courses_csv'
+		);
+		?>
+		<div class="cap-cb-page-head">
+			<div>
+				<h2><?php echo esc_html( $current['title'] ); ?></h2>
+				<p class="cap-cb-page-sub"><?php echo esc_html( $current['subtitle'] ); ?></p>
+			</div>
+			<div class="cap-cb-head-actions">
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=crear' ) ); ?>" class="cap-cb-btn cap-cb-btn-primary">
+					<span class="dashicons dashicons-plus-alt2"></span>
+					Crear Curso con IA
+				</a>
+			</div>
+		</div>
+
+		<!-- KPI Summary Strip -->
+		<div class="cap-cat-kpi-grid" id="cap-courses-kpis">
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-indigo">
+					<span class="dashicons dashicons-book-alt"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Total de cursos</span>
+					<strong class="cap-cat-kpi-value" id="cap-kpi-total"><?php echo esc_html( (string) $summary['total'] ); ?></strong>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-emerald">
+					<span class="dashicons dashicons-yes-alt"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Publicados</span>
+					<strong class="cap-cat-kpi-value is-emerald" id="cap-kpi-published"><?php echo esc_html( (string) $summary['published'] ); ?></strong>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-amber">
+					<span class="dashicons dashicons-edit-page"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Borradores / Pendientes</span>
+					<strong class="cap-cat-kpi-value is-amber" id="cap-kpi-drafts"><?php echo esc_html( (string) $summary['drafts'] ); ?></strong>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-cyan">
+					<span class="dashicons dashicons-groups"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Estudiantes inscritos</span>
+					<strong class="cap-cat-kpi-value is-cyan" id="cap-kpi-students"><?php echo esc_html( number_format_i18n( (int) $summary['students'] ) ); ?></strong>
+				</div>
+			</div>
+		</div>
+
+		<!-- Filter Bar Card -->
+		<section class="cap-cb-card cap-cat-filter-card" id="cap-courses-catalog-root">
+			<div class="cap-cat-filters">
+				<div class="cap-cat-filter-field cap-cat-search-field">
+					<label for="cap-cat-search">Buscar curso</label>
+					<div class="cap-cat-input-wrap">
+						<span class="dashicons dashicons-search"></span>
+						<input type="text" id="cap-cat-search" placeholder="Nombre, categoría, autor o ID..." autocomplete="off">
+					</div>
+				</div>
+
+				<div class="cap-cat-filter-field">
+					<label for="cap-cat-category">Categoría</label>
+					<select id="cap-cat-category">
+						<option value="all">Todas</option>
+						<?php foreach ( $categories as $cat_name ) : ?>
+							<option value="<?php echo esc_attr( $cat_name ); ?>"><?php echo esc_html( $cat_name ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</div>
+
+				<div class="cap-cat-filter-field">
+					<label for="cap-cat-level">Nivel</label>
+					<select id="cap-cat-level">
+						<option value="all">Todos</option>
+						<option value="beginner">Básico</option>
+						<option value="intermediate">Intermedio</option>
+						<option value="expert">Avanzado</option>
+						<option value="all_levels">Todos los niveles</option>
+					</select>
+				</div>
+
+				<div class="cap-cat-filter-field">
+					<label for="cap-cat-status">Estado</label>
+					<select id="cap-cat-status">
+						<option value="all">Todos</option>
+						<option value="publish">Publicado</option>
+						<option value="draft">Borrador</option>
+						<option value="pending">Pendiente</option>
+					</select>
+				</div>
+
+				<div class="cap-cat-filter-action">
+					<button type="button" id="cap-cat-reset" class="cap-cb-btn cap-cb-btn-outline cap-cat-reset-btn">
+						<span class="dashicons dashicons-image-rotate"></span>
+						Limpiar
+					</button>
+				</div>
+			</div>
+		</section>
+
+		<div id="cap-cat-toast" class="cap-cb-alert" hidden></div>
+
+		<!-- Main Courses Listing Card -->
+		<section class="cap-cb-card cap-cat-main-card">
+			<div class="cap-cat-toolbar">
+				<div class="cap-cat-toolbar-left">
+					<h3>Listado de Cursos</h3>
+					<span class="cap-cat-count-pill" id="cap-cat-count-pill">
+						<?php echo esc_html( sprintf( '%d cursos', (int) $summary['total'] ) ); ?>
+					</span>
+				</div>
+
+				<div class="cap-cat-toolbar-right">
+					<!-- View Switcher: List / Grid -->
+					<div class="cap-cat-view-switch" role="group" aria-label="Cambiar vista">
+						<button type="button" class="cap-cat-view-btn is-active" data-view="list" title="Vista en lista">
+							<span class="dashicons dashicons-list-view"></span>
+							<span>Lista</span>
+						</button>
+						<button type="button" class="cap-cat-view-btn" data-view="grid" title="Vista en cuadrícula">
+							<span class="dashicons dashicons-grid-view"></span>
+							<span>Cuadrícula</span>
+						</button>
+					</div>
+
+					<a href="<?php echo esc_url( $export_url ); ?>" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" title="Exportar listado a CSV">
+						<span class="dashicons dashicons-upload"></span>
+						Exportar
+					</a>
+
+					<button type="button" id="cap-cat-refresh" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm cap-cat-icon-only" title="Actualizar listado">
+						<span class="dashicons dashicons-update"></span>
+					</button>
+				</div>
+			</div>
+
+			<div class="cap-cat-subbar">
+				<div class="cap-cat-perpage">
+					<span>Mostrar</span>
+					<select id="cap-cat-perpage" aria-label="Registros por página">
+						<option value="10" selected>10</option>
+						<option value="20">20</option>
+						<option value="50">50</option>
+						<option value="9999">Todos</option>
+					</select>
+					<span>registros</span>
+				</div>
+
+				<div class="cap-cat-sort-wrap">
+					<label for="cap-cat-sort">Ordenar por:</label>
+					<select id="cap-cat-sort">
+						<option value="modified_desc">Más recientes</option>
+						<option value="title_asc">Nombre (A–Z)</option>
+						<option value="students_desc">Más estudiantes</option>
+						<option value="modules_desc">Más módulos</option>
+						<option value="status_asc">Estado</option>
+					</select>
+				</div>
+			</div>
+
+			<!-- Dynamic Table / Grid Host -->
+			<div id="cap-cat-view-host" class="cap-cat-view-host"></div>
+
+			<!-- Pagination Footer -->
+			<div class="cap-cat-footer" id="cap-cat-footer">
+				<div class="cap-cat-footer-info" id="cap-cat-footer-info"></div>
+				<div class="cap-cat-pagination" id="cap-cat-pagination"></div>
+			</div>
+		</section>
+
+		<!-- Quick Preview Modal -->
+		<div id="cap-cat-modal" class="cap-cat-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cap-cat-modal-title">
+			<div class="cap-cat-modal-backdrop" data-close-modal="1"></div>
+			<div class="cap-cat-modal-dialog">
+				<button type="button" class="cap-cat-modal-close" data-close-modal="1" aria-label="Cerrar vista previa">
+					<span class="dashicons dashicons-no-alt"></span>
+				</button>
+				<div id="cap-cat-modal-body" class="cap-cat-modal-body"></div>
+			</div>
+		</div>
+
+		<script type="application/json" id="cap-courses-initial-data"><?php echo wp_json_encode( $catalog, JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
+		<?php
+	}
+
+	/**
 	 * Render Paso 3: Actualizar Curso Existente (Actualización Asistida con IA).
 	 */
 	private static function render_actualizar_tab( $current, $has_api_key, $preselected_id ) {
@@ -380,7 +589,7 @@ class Cap_IA_Admin_Page {
 					<span class="dashicons dashicons-clock"></span>
 					<span id="cap-upd-timer-text">00:00</span>
 				</span>
-				<a href="<?php echo esc_url( home_url( '/course-builder/courses/' ) ); ?>" class="cap-cb-btn cap-cb-btn-outline" target="_blank" rel="noopener">
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=cursos' ) ); ?>" class="cap-cb-btn cap-cb-btn-outline">
 					Ver Cursos
 				</a>
 			</div>
@@ -502,7 +711,7 @@ class Cap_IA_Admin_Page {
 	/**
 	 * Render Paso 4: Recursos Educativos y Guiones Multimedia.
 	 */
-	private static function render_recursos_tab( $current, $has_api_key ) {
+	private static function render_recursos_tab( $current, $has_api_key, $preselected_id = 0 ) {
 		$courses = get_posts(
 			array(
 				'post_type'      => 'lp_course',
@@ -524,6 +733,9 @@ class Cap_IA_Admin_Page {
 					<span class="dashicons dashicons-clock"></span>
 					<span id="cap-res-timer-text">00:00</span>
 				</span>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=cursos' ) ); ?>" class="cap-cb-btn cap-cb-btn-outline">
+					Ver Cursos
+				</a>
 			</div>
 		</div>
 
@@ -541,7 +753,7 @@ class Cap_IA_Admin_Page {
 				<span class="cap-cb-soft-tag">Exportable a TXT / PDF y adjuntable a LearnPress</span>
 			</div>
 
-			<form id="cap-res-form" class="cap-cb-form">
+			<form id="cap-res-form" class="cap-cb-form" data-preselected="<?php echo esc_attr( (string) $preselected_id ); ?>">
 				<div class="cap-cb-grid cap-cb-grid-2">
 					<div class="cap-cb-field">
 						<label for="cap-res-course">Curso de LearnPress <span class="cap-req">*</span></label>
@@ -551,7 +763,7 @@ class Cap_IA_Admin_Page {
 								<?php
 								$st_label = 'publish' === $c->post_status ? 'Publicado' : ( 'draft' === $c->post_status ? 'Borrador' : ucfirst( $c->post_status ) );
 								?>
-								<option value="<?php echo esc_attr( (string) $c->ID ); ?>">
+								<option value="<?php echo esc_attr( (string) $c->ID ); ?>" <?php selected( $preselected_id, $c->ID ); ?>>
 									<?php echo esc_html( sprintf( '%s [%s · #%d]', $c->post_title, $st_label, $c->ID ) ); ?>
 								</option>
 							<?php endforeach; ?>

@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Builds a Linux/WordPress-compatible plugin ZIP (POSIX forward slashes) and/or publishes a new GitHub Release tag.
 .EXAMPLE
