@@ -2997,6 +2997,67 @@
 	border-bottom: none;
 }
 
+/* V0.6.4: Administrator-Only Users Module Badges */
+.cap-usr-admin-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 12px;
+	border-radius: 999px;
+	background: #eef2ff;
+	border: 1px solid #c7d2fe;
+	color: #4338ca;
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.cap-usr-admin-badge .dashicons {
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+}
+
+.cap-usr-role-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 3px 9px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.cap-usr-role-pill.is-admin {
+	background: #eef2ff;
+	color: #4338ca;
+	border: 1px solid #c7d2fe;
+}
+
+.cap-usr-role-pill.is-instructor {
+	background: #ecfeff;
+	color: #0e7490;
+	border: 1px solid #a5f3fc;
+}
+
+.cap-usr-role-pill.is-student {
+	background: #ecfdf5;
+	color: #047857;
+	border: 1px solid #a7f3d0;
+}
+
+.cap-usr-role-pill.is-sub {
+	background: #f1f5f9;
+	color: #475569;
+	border: 1px solid #dce2ec;
+}
+
+.cap-usr-protected {
+	color: #94a3b8;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
 @media (max-width: 960px) {
 	.cap-qtype-grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -15,7 +15,7 @@ class Cap_IA_Admin_Page {
 	 * @return array<string, array<string, string>>
 	 */
 	public static function get_tabs() {
-		return array(
+		$tabs = array(
 			'crear'         => array(
 				'label'       => 'Crear Curso con IA',
 				'icon'        => 'dashicons-welcome-learn-more',
@@ -34,37 +34,50 @@ class Cap_IA_Admin_Page {
 				'title'       => 'Estudiantes Inscritos',
 				'subtitle'    => 'Consulta inscripciones reales en LearnPress, progreso por curso, estado de finalización y exportación a CSV.',
 			),
-			'certificados'  => array(
-				'label'       => 'Certificados',
-				'icon'        => 'dashicons-awards',
-				'title'       => 'Gestión de Certificados',
-				'subtitle'    => 'Emisión automática al finalizar cursos en LearnPress, verificación pública con código único y descarga en PDF.',
-			),
-			'actualizar'    => array(
-				'label'       => 'Actualizar Curso',
-				'icon'        => 'dashicons-update',
-				'title'       => 'Actualizar Curso',
-				'subtitle'    => 'Actualización asistida con IA sobre cursos ya existentes en LearnPress.',
-			),
-			'recursos'      => array(
-				'label'       => 'Recursos y Guiones',
-				'icon'        => 'dashicons-media-document',
-				'title'       => 'Recursos y Guiones',
-				'subtitle'    => 'Generación de recursos descargables (PDF/TXT) y guiones para material multimedia.',
-			),
-			'metricas'      => array(
-				'label'       => 'Métricas (Antes / Después)',
-				'icon'        => 'dashicons-chart-bar',
-				'title'       => 'Métricas (Antes / Después)',
-				'subtitle'    => 'Comparación de tiempos y eficiencia antes y después de implementar IA generativa.',
-			),
-			'configuracion' => array(
-				'label'       => 'Configuración IA',
-				'icon'        => 'dashicons-admin-generic',
-				'title'       => 'Configuración IA',
-				'subtitle'    => 'Proveedor de IA, modelo, API Key segura y lineamientos pedagógicos de Capacitamente.',
-			),
 		);
+
+		// Administrator-only submodule: Registered Users management.
+		if ( current_user_can( 'manage_options' ) ) {
+			$tabs['usuarios'] = array(
+				'label'    => 'Usuarios',
+				'icon'     => 'dashicons-admin-users',
+				'title'    => 'Usuarios Registrados',
+				'subtitle' => 'Administra todas las cuentas registradas en Fundación Capacitamente (acceso exclusivo de administrador).',
+			);
+		}
+
+		$tabs['certificados']  = array(
+			'label'    => 'Certificados',
+			'icon'     => 'dashicons-awards',
+			'title'    => 'Gestión de Certificados',
+			'subtitle' => 'Emisión automática al finalizar cursos en LearnPress, verificación pública con código único y descarga en PDF.',
+		);
+		$tabs['actualizar']    = array(
+			'label'    => 'Actualizar Curso',
+			'icon'     => 'dashicons-update',
+			'title'    => 'Actualizar Curso',
+			'subtitle' => 'Actualización asistida con IA sobre cursos ya existentes en LearnPress.',
+		);
+		$tabs['recursos']      = array(
+			'label'    => 'Recursos y Guiones',
+			'icon'     => 'dashicons-media-document',
+			'title'    => 'Recursos y Guiones',
+			'subtitle' => 'Generación de recursos descargables (PDF/TXT) y guiones para material multimedia.',
+		);
+		$tabs['metricas']      = array(
+			'label'    => 'Métricas (Antes / Después)',
+			'icon'     => 'dashicons-chart-bar',
+			'title'    => 'Métricas (Antes / Después)',
+			'subtitle' => 'Comparación de tiempos y eficiencia antes y después de implementar IA generativa.',
+		);
+		$tabs['configuracion'] = array(
+			'label'    => 'Configuración IA',
+			'icon'     => 'dashicons-admin-generic',
+			'title'    => 'Configuración IA',
+			'subtitle' => 'Proveedor de IA, modelo, API Key segura y lineamientos pedagógicos de Capacitamente.',
+		);
+
+		return $tabs;
 	}
 
 	/**
@@ -166,6 +179,11 @@ class Cap_IA_Admin_Page {
 							self::render_cursos_tab( $current );
 						} elseif ( 'estudiantes' === $active_tab ) {
 							self::render_estudiantes_tab( $current, $course_id );
+						} elseif ( 'usuarios' === $active_tab ) {
+							if ( ! current_user_can( 'manage_options' ) ) {
+								wp_die( esc_html__( 'Este módulo es exclusivo para administradores.', 'capacitamente-ia-cursos' ) );
+							}
+							self::render_usuarios_tab( $current );
 						} elseif ( 'certificados' === $active_tab ) {
 							self::render_certificados_tab( $current );
 						} elseif ( 'actualizar' === $active_tab ) {
@@ -974,6 +992,249 @@ class Cap_IA_Admin_Page {
 		</div>
 
 		<script type="application/json" id="cap-students-initial-data"><?php echo wp_json_encode( $initial_data, JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
+		<?php
+	}
+
+	/**
+	 * Render Administrator-Only Submodule: Usuarios Registrados (con checklist y eliminación segura).
+	 */
+	private static function render_usuarios_tab( $current ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		$kpis         = Cap_IA_Users_Manager::get_kpis();
+		$role_opts    = Cap_IA_Users_Manager::get_role_options();
+		$initial_list = Cap_IA_Users_Manager::query_users(
+			array(
+				'page'     => 1,
+				'per_page' => 15,
+				'sort'     => 'recent',
+			)
+		);
+		$export_base  = add_query_arg(
+			array(
+				'action'   => 'cap_ia_export_users_csv',
+				'_wpnonce' => wp_create_nonce( 'cap_ia_export_users_csv' ),
+			),
+			admin_url( 'admin-post.php' )
+		);
+		$initial_data = array(
+			'kpis'        => $kpis,
+			'result'      => $initial_list,
+			'export_base' => $export_base,
+		);
+		?>
+		<div class="cap-cb-page-head">
+			<div>
+				<h2><?php echo esc_html( $current['title'] ); ?></h2>
+				<p class="cap-cb-page-sub"><?php echo esc_html( $current['subtitle'] ); ?></p>
+			</div>
+			<div class="cap-cb-head-actions">
+				<span class="cap-usr-admin-badge">
+					<span class="dashicons dashicons-shield-alt"></span>
+					Solo Administrador
+				</span>
+			</div>
+		</div>
+
+		<!-- KPI Strip -->
+		<div class="cap-cat-kpi-grid">
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-indigo">
+					<span class="dashicons dashicons-admin-users"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Total registrados</span>
+					<strong class="cap-cat-kpi-value" id="cap-usr-kpi-total"><?php echo esc_html( number_format_i18n( $kpis['total'] ) ); ?></strong>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-emerald">
+					<span class="dashicons dashicons-groups"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Clientes / Estudiantes</span>
+					<strong class="cap-cat-kpi-value is-emerald" id="cap-usr-kpi-students"><?php echo esc_html( number_format_i18n( $kpis['students'] ) ); ?></strong>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-amber">
+					<span class="dashicons dashicons-shield"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Admins / Instructores</span>
+					<strong class="cap-cat-kpi-value is-amber" id="cap-usr-kpi-staff"><?php echo esc_html( number_format_i18n( $kpis['staff'] ) ); ?></strong>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-cyan">
+					<span class="dashicons dashicons-calendar-alt"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Nuevos (30 días)</span>
+					<strong class="cap-cat-kpi-value is-cyan" id="cap-usr-kpi-new"><?php echo esc_html( number_format_i18n( $kpis['new_30d'] ) ); ?></strong>
+				</div>
+			</div>
+		</div>
+
+		<!-- Filter Bar -->
+		<section class="cap-cb-card cap-cat-filter-card" id="cap-users-manager-root">
+			<div class="cap-cat-filters cap-stu-filters">
+				<div class="cap-cat-filter-field cap-cat-search-field">
+					<label for="cap-usr-search">Buscar usuario</label>
+					<div class="cap-cat-input-wrap">
+						<span class="dashicons dashicons-search"></span>
+						<input type="text" id="cap-usr-search" placeholder="Nombre, correo, usuario o ID..." autocomplete="off">
+					</div>
+				</div>
+
+				<div class="cap-cat-filter-field">
+					<label for="cap-usr-role">Rol de WordPress</label>
+					<select id="cap-usr-role">
+						<option value="all">Todos los roles</option>
+						<?php foreach ( $role_opts as $opt ) : ?>
+							<option value="<?php echo esc_attr( $opt['slug'] ); ?>">
+								<?php echo esc_html( sprintf( '%s (%s)', $opt['label'], number_format_i18n( $opt['count'] ) ) ); ?>
+							</option>
+						<?php endforeach; ?>
+					</select>
+				</div>
+
+				<div class="cap-cat-filter-field">
+					<label for="cap-usr-enrollment">Cursos en LearnPress</label>
+					<select id="cap-usr-enrollment">
+						<option value="all">Todos</option>
+						<option value="with_courses">Con cursos inscritos</option>
+						<option value="no_courses">Sin cursos inscritos</option>
+					</select>
+				</div>
+
+				<div class="cap-cat-filter-action">
+					<button type="button" id="cap-usr-reset" class="cap-cb-btn cap-cb-btn-outline cap-cat-reset-btn">
+						<span class="dashicons dashicons-image-rotate"></span>
+						Limpiar
+					</button>
+				</div>
+			</div>
+		</section>
+
+		<div id="cap-usr-toast" class="cap-cb-alert" hidden></div>
+
+		<!-- Main Users Card -->
+		<section class="cap-cb-card cap-cat-main-card">
+			<div class="cap-cat-toolbar">
+				<div class="cap-cat-toolbar-left">
+					<h3>Listado de Usuarios Registrados</h3>
+					<span class="cap-cat-count-pill" id="cap-usr-count-pill">
+						<?php echo esc_html( sprintf( '%s usuarios', number_format_i18n( (int) $initial_list['total'] ) ) ); ?>
+					</span>
+				</div>
+
+				<div class="cap-cat-toolbar-right">
+					<a href="<?php echo esc_url( $export_base ); ?>" id="cap-usr-export" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm">
+						<span class="dashicons dashicons-upload"></span>
+						Exportar CSV
+					</a>
+					<button type="button" id="cap-usr-refresh" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm cap-cat-icon-only" title="Actualizar lista">
+						<span class="dashicons dashicons-update"></span>
+					</button>
+				</div>
+			</div>
+
+			<div class="cap-cat-subbar">
+				<div class="cap-cat-perpage">
+					<label class="cap-cat-selectall-inline" title="Seleccionar todos los usuarios eliminables en esta página">
+						<input type="checkbox" id="cap-usr-select-page">
+						<span>Seleccionar visibles</span>
+					</label>
+					<span style="color:#cbd5e1;">|</span>
+					<span>Mostrar</span>
+					<select id="cap-usr-perpage" aria-label="Registros por página">
+						<option value="15" selected>15</option>
+						<option value="25">25</option>
+						<option value="50">50</option>
+						<option value="100">100</option>
+					</select>
+					<span>registros</span>
+				</div>
+
+				<div class="cap-cat-sort-wrap">
+					<label for="cap-usr-sort">Ordenar por:</label>
+					<select id="cap-usr-sort">
+						<option value="recent">Registro más reciente</option>
+						<option value="oldest">Más antiguos</option>
+						<option value="name_asc">Nombre (A–Z)</option>
+						<option value="email_asc">Correo (A–Z)</option>
+					</select>
+				</div>
+			</div>
+
+			<!-- Bulk Selection Action Bar -->
+			<div class="cap-cat-bulk-bar" id="cap-usr-bulk-bar" hidden>
+				<div class="cap-cat-bulk-left">
+					<span class="cap-cat-bulk-count" id="cap-usr-bulk-count">0 usuarios seleccionados</span>
+					<button type="button" class="cap-cat-bulk-clear" id="cap-usr-bulk-clear">Limpiar selección</button>
+				</div>
+				<div class="cap-cat-bulk-right">
+					<button type="button" class="cap-cb-btn cap-cat-btn-danger cap-cb-btn-sm" id="cap-usr-bulk-delete">
+						<span class="dashicons dashicons-trash"></span>
+						<span>Eliminar seleccionados</span>
+					</button>
+				</div>
+			</div>
+
+			<div id="cap-usr-table-host" class="cap-cat-view-host"></div>
+
+			<div class="cap-cat-footer">
+				<div class="cap-cat-footer-info" id="cap-usr-footer-info"></div>
+				<div class="cap-cat-pagination" id="cap-usr-pagination"></div>
+			</div>
+		</section>
+
+		<!-- User Profile & Courses Modal -->
+		<div id="cap-usr-detail-modal" class="cap-cat-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cap-usr-detail-title">
+			<div class="cap-cat-modal-backdrop" data-close-usr-modal="detail"></div>
+			<div class="cap-cat-modal-dialog">
+				<button type="button" class="cap-cat-modal-close" data-close-usr-modal="detail" aria-label="Cerrar">
+					<span class="dashicons dashicons-no-alt"></span>
+				</button>
+				<div id="cap-usr-detail-body" class="cap-cat-modal-body"></div>
+			</div>
+		</div>
+
+		<!-- Safe Delete Users Confirmation Modal -->
+		<div id="cap-usr-delete-modal" class="cap-cat-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cap-usr-del-title">
+			<div class="cap-cat-modal-backdrop" data-close-usr-modal="delete"></div>
+			<div class="cap-cat-modal-dialog" style="max-width:560px;">
+				<button type="button" class="cap-cat-modal-close" data-close-usr-modal="delete" aria-label="Cerrar">
+					<span class="dashicons dashicons-no-alt"></span>
+				</button>
+				<div class="cap-cat-del-hero">
+					<div class="cap-stu-avatar is-lg" style="background:rgba(255,255,255,0.2);"><span class="dashicons dashicons-trash"></span></div>
+					<div>
+						<h3 id="cap-usr-del-title">Confirmar eliminación de usuarios</h3>
+						<div class="cap-stu-modal-hero-meta" id="cap-usr-del-subtitle">Esta acción elimina permanentemente la cuenta de WordPress</div>
+					</div>
+				</div>
+				<div class="cap-cat-modal-content">
+					<div id="cap-usr-del-warning" class="cap-cb-alert is-warning" hidden></div>
+					<ul id="cap-usr-del-list" class="cap-cat-del-list"></ul>
+					<p class="cap-cb-muted" style="font-size:12px;margin:10px 0 0;">
+						Por seguridad, tu propia cuenta y las cuentas con rol Administrador están protegidas y nunca pueden borrarse desde aquí.
+					</p>
+					<div class="cap-cat-modal-actions">
+						<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-close-usr-modal="delete">Cancelar</button>
+						<button type="button" class="cap-cb-btn cap-cat-btn-danger cap-cb-btn-sm" id="cap-usr-del-confirm">
+							<span class="dashicons dashicons-trash"></span>
+							<span>Eliminar permanentemente</span>
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<script type="application/json" id="cap-users-initial-data"><?php echo wp_json_encode( $initial_data, JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
 		<?php
 	}
 

@@ -30,6 +30,7 @@
 		initCreateCourseTab();
 		initCoursesCatalogTab();
 		initStudentsDirectoryTab();
+		initUsersManagerTab();
 		initCertificatesTab();
 		initUpdateCourseTab();
 		initResourcesTab();
@@ -4055,5 +4056,588 @@
 		});
 
 		renderTable();
+	}
+
+	/* =========================================================================
+	   TAB: USUARIOS REGISTRADOS (EXCLUSIVO ADMINISTRADOR + CHECKLIST BORRADO)
+	   ========================================================================= */
+	function initUsersManagerTab() {
+		var root = document.getElementById('cap-users-manager-root');
+		var dataEl = document.getElementById('cap-users-initial-data');
+		var tableHost = document.getElementById('cap-usr-table-host');
+		if (!root || !dataEl || !tableHost) return;
+
+		var initial = {};
+		try {
+			initial = JSON.parse(dataEl.textContent || '{}');
+		} catch (e) {
+			initial = {};
+		}
+
+		var searchInput = document.getElementById('cap-usr-search');
+		var roleSelect = document.getElementById('cap-usr-role');
+		var enrollSelect = document.getElementById('cap-usr-enrollment');
+		var resetBtn = document.getElementById('cap-usr-reset');
+		var perPageSelect = document.getElementById('cap-usr-perpage');
+		var sortSelect = document.getElementById('cap-usr-sort');
+		var refreshBtn = document.getElementById('cap-usr-refresh');
+		var exportLink = document.getElementById('cap-usr-export');
+		var countPill = document.getElementById('cap-usr-count-pill');
+		var footerInfo = document.getElementById('cap-usr-footer-info');
+		var paginationHost = document.getElementById('cap-usr-pagination');
+		var toastBox = document.getElementById('cap-usr-toast');
+
+		var selectPageCb = document.getElementById('cap-usr-select-page');
+		var bulkBar = document.getElementById('cap-usr-bulk-bar');
+		var bulkCount = document.getElementById('cap-usr-bulk-count');
+		var bulkClearBtn = document.getElementById('cap-usr-bulk-clear');
+		var bulkDeleteBtn = document.getElementById('cap-usr-bulk-delete');
+
+		var kpiTotal = document.getElementById('cap-usr-kpi-total');
+		var kpiStudents = document.getElementById('cap-usr-kpi-students');
+		var kpiStaff = document.getElementById('cap-usr-kpi-staff');
+		var kpiNew = document.getElementById('cap-usr-kpi-new');
+
+		var detailModal = document.getElementById('cap-usr-detail-modal');
+		var detailBody = document.getElementById('cap-usr-detail-body');
+		var delModal = document.getElementById('cap-usr-delete-modal');
+		var delSubtitle = document.getElementById('cap-usr-del-subtitle');
+		var delWarning = document.getElementById('cap-usr-del-warning');
+		var delList = document.getElementById('cap-usr-del-list');
+		var delConfirmBtn = document.getElementById('cap-usr-del-confirm');
+
+		var state = {
+			search: '',
+			role: 'all',
+			enrollment: 'all',
+			sort: 'recent',
+			perPage: 15,
+			page: 1,
+			exportBase: initial.export_base || '',
+			result: initial.result || { items: [], total: 0, page: 1, per_page: 15, total_pages: 1 },
+			selectedMap: {},
+			pendingDeleteUsers: [],
+			debounceTimer: null,
+			toastTimer: null
+		};
+
+		function showToast(type, html) {
+			if (!toastBox) return;
+			if (state.toastTimer) clearTimeout(state.toastTimer);
+			toastBox.hidden = false;
+			toastBox.className = 'cap-cb-alert is-' + type;
+			toastBox.innerHTML = html;
+			state.toastTimer = setTimeout(function () { toastBox.hidden = true; }, 5000);
+		}
+
+		function updateExportHref() {
+			if (!exportLink || !state.exportBase) return;
+			try {
+				var u = new URL(state.exportBase, window.location.origin);
+				if (state.search.trim() !== '') u.searchParams.set('search', state.search.trim());
+				else u.searchParams.delete('search');
+				if (state.role && state.role !== 'all') u.searchParams.set('role', state.role);
+				else u.searchParams.delete('role');
+				if (state.enrollment && state.enrollment !== 'all') u.searchParams.set('enrollment', state.enrollment);
+				else u.searchParams.delete('enrollment');
+				if (state.sort) u.searchParams.set('sort', state.sort);
+				exportLink.href = u.toString();
+			} catch (e) { /* keep base */ }
+		}
+
+		function updateKpis(k) {
+			if (!k) return;
+			if (kpiTotal) kpiTotal.textContent = (k.total || 0).toLocaleString('es-EC');
+			if (kpiStudents) kpiStudents.textContent = (k.students || 0).toLocaleString('es-EC');
+			if (kpiStaff) kpiStaff.textContent = (k.staff || 0).toLocaleString('es-EC');
+			if (kpiNew) kpiNew.textContent = (k.new_30d || 0).toLocaleString('es-EC');
+		}
+
+		function getSelectedIds() {
+			return Object.keys(state.selectedMap).map(function (k) { return parseInt(k, 10); }).filter(Boolean);
+		}
+
+		function syncSelectionUI() {
+			var ids = getSelectedIds();
+			var count = ids.length;
+			if (bulkBar) bulkBar.hidden = count === 0;
+			if (bulkCount) {
+				bulkCount.textContent = count === 1 ? '1 usuario seleccionado' : (count + ' usuarios seleccionados');
+			}
+			if (bulkDeleteBtn) {
+				bulkDeleteBtn.innerHTML = '<span class="dashicons dashicons-trash"></span><span>Eliminar seleccionados (' + count + ')</span>';
+			}
+
+			var items = (state.result && state.result.items) || [];
+			var deletable = items.filter(function (u) { return !!u.can_delete; });
+			var allChecked = deletable.length > 0 && deletable.every(function (u) { return !!state.selectedMap[u.id]; });
+			var someChecked = !allChecked && deletable.some(function (u) { return !!state.selectedMap[u.id]; });
+
+			if (selectPageCb) {
+				selectPageCb.checked = allChecked;
+				selectPageCb.indeterminate = someChecked;
+			}
+			var theadCb = document.getElementById('cap-usr-thead-check');
+			if (theadCb) {
+				theadCb.checked = allChecked;
+				theadCb.indeterminate = someChecked;
+			}
+		}
+
+		function findUserOnPage(uid) {
+			var items = (state.result && state.result.items) || [];
+			var num = parseInt(uid, 10);
+			for (var i = 0; i < items.length; i++) {
+				if (parseInt(items[i].id, 10) === num) return items[i];
+			}
+			return null;
+		}
+
+		function renderUsersTable() {
+			updateExportHref();
+			var res = state.result || { items: [], total: 0, page: 1, per_page: state.perPage, total_pages: 1 };
+			var items = Array.isArray(res.items) ? res.items : [];
+			var total = parseInt(res.total, 10) || 0;
+			var page = parseInt(res.page, 10) || 1;
+			var perPage = parseInt(res.per_page, 10) || state.perPage;
+			var totalPages = parseInt(res.total_pages, 10) || 1;
+
+			if (countPill) {
+				countPill.textContent = total === 1 ? '1 usuario' : (total.toLocaleString('es-EC') + ' usuarios');
+			}
+
+			if (!items.length) {
+				tableHost.innerHTML = '' +
+					'<div class="cap-cat-empty">' +
+						'<span class="dashicons dashicons-admin-users"></span>' +
+						'<h4>No se encontraron usuarios</h4>' +
+						'<p>Prueba limpiando los filtros o cambiando el término de búsqueda.</p>' +
+					'</div>';
+			} else {
+				var rows = items.map(function (u) {
+					var sel = !!state.selectedMap[u.id];
+					var avatar = u.avatar_url
+						? '<img src="' + escapeHtml(u.avatar_url) + '" alt="' + escapeHtml(u.name) + '" loading="lazy">'
+						: escapeHtml((u.name || 'U').substring(0, 1).toUpperCase());
+
+					var checkCell = u.can_delete
+						? '<input type="checkbox" class="cap-cat-check cap-usr-row-check" data-usr-check="' + escapeHtml(u.id) + '"' + (sel ? ' checked' : '') + ' aria-label="Seleccionar usuario">'
+						: '<span class="cap-usr-protected" title="' + (u.is_self ? 'Tu cuenta actual (protegida)' : 'Administrador (protegido)') + '"><span class="dashicons dashicons-shield-alt"></span></span>';
+
+					return '' +
+						'<tr class="' + (sel ? 'is-selected' : '') + '">' +
+							'<td class="cap-cat-check-col">' + checkCell + '</td>' +
+							'<td>' +
+								'<div class="cap-stu-person">' +
+									'<div class="cap-stu-avatar">' + avatar + '</div>' +
+									'<div>' +
+										'<button type="button" class="cap-stu-name-btn" data-usr-detail="' + escapeHtml(u.id) + '">' + escapeHtml(u.name) + '</button>' +
+										'<span class="cap-stu-email">@' + escapeHtml(u.username) + ' · #' + escapeHtml(u.id) + '</span>' +
+									'</div>' +
+								'</div>' +
+							'</td>' +
+							'<td class="cap-cat-duration">' + escapeHtml(u.email || '—') + '</td>' +
+							'<td><span class="cap-usr-role-pill ' + escapeHtml(u.role_badge) + '">' + escapeHtml(u.role_label) + '</span></td>' +
+							'<td class="cap-cat-stat-cell"><span class="cap-cat-num-badge ' + (u.courses_count > 0 ? 'is-indigo' : 'is-cyan') + '">' + escapeHtml(u.courses_count) + '</span></td>' +
+							'<td class="cap-cat-duration">' + escapeHtml(u.registered_at) + '</td>' +
+							'<td>' +
+								'<div class="cap-cat-actions">' +
+									'<button type="button" class="cap-cat-act-btn is-view" data-usr-detail="' + escapeHtml(u.id) + '" title="Ver perfil y cursos del usuario">' +
+										'<span class="dashicons dashicons-visibility"></span>' +
+									'</button>' +
+									(u.can_delete
+										? '<button type="button" class="cap-cat-act-btn is-del" data-usr-delete="' + escapeHtml(u.id) + '" title="Eliminar usuario"><span class="dashicons dashicons-trash"></span></button>'
+										: '') +
+								'</div>' +
+							'</td>' +
+						'</tr>';
+				}).join('');
+
+				tableHost.innerHTML = '' +
+					'<div class="cap-cat-table-wrap">' +
+						'<table class="cap-cat-table">' +
+							'<thead><tr>' +
+								'<th class="cap-cat-check-col"><input type="checkbox" id="cap-usr-thead-check" class="cap-cat-check" aria-label="Seleccionar todos"></th>' +
+								'<th>Usuario</th>' +
+								'<th>Correo electrónico</th>' +
+								'<th>Rol</th>' +
+								'<th>Cursos</th>' +
+								'<th>Fecha registro</th>' +
+								'<th>Acciones</th>' +
+							'</tr></thead>' +
+							'<tbody>' + rows + '</tbody>' +
+						'</table>' +
+					'</div>';
+			}
+
+			if (footerInfo) {
+				if (total === 0) {
+					footerInfo.textContent = 'Sin resultados para los filtros actuales.';
+				} else {
+					var start = (page - 1) * perPage + 1;
+					var end = Math.min(total, start + items.length - 1);
+					footerInfo.textContent = 'Mostrando ' + start.toLocaleString('es-EC') + '–' + end.toLocaleString('es-EC') + ' de ' + total.toLocaleString('es-EC') + ' usuarios';
+				}
+			}
+
+			if (paginationHost) {
+				if (totalPages <= 1) {
+					paginationHost.innerHTML = '';
+				} else {
+					var pHtml = '<button type="button" class="cap-cat-page-btn" data-usr-page="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>Anterior</button>';
+					var maxBtns = 5;
+					var sP = Math.max(1, page - 2);
+					var eP = Math.min(totalPages, sP + maxBtns - 1);
+					if (eP - sP + 1 < maxBtns) sP = Math.max(1, eP - maxBtns + 1);
+					for (var i = sP; i <= eP; i++) {
+						pHtml += '<button type="button" class="cap-cat-page-btn' + (i === page ? ' is-active' : '') + '" data-usr-page="' + i + '">' + i + '</button>';
+					}
+					pHtml += '<button type="button" class="cap-cat-page-btn" data-usr-page="' + (page + 1) + '"' + (page >= totalPages ? ' disabled' : '') + '>Siguiente</button>';
+					paginationHost.innerHTML = pHtml;
+				}
+			}
+
+			syncSelectionUI();
+		}
+
+		function fetchUsers(showSuccess) {
+			if (!window.capIaAdmin) return;
+			if (refreshBtn) {
+				refreshBtn.disabled = true;
+				refreshBtn.classList.add('is-spinning');
+			}
+			tableHost.style.opacity = '0.55';
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_list_users');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('search', state.search.trim());
+			fd.append('role', state.role);
+			fd.append('enrollment', state.enrollment);
+			fd.append('sort', state.sort);
+			fd.append('page', String(state.page));
+			fd.append('per_page', String(state.perPage));
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) {
+						showToast('error', escapeHtml((json && json.data && json.data.message) || 'No se pudieron cargar los usuarios.'));
+						return;
+					}
+					state.result = json.data;
+					if (json.data.kpis) updateKpis(json.data.kpis);
+					renderUsersTable();
+					if (showSuccess) showToast('success', '<strong>✓ Listado de usuarios actualizado.</strong>');
+				})
+				.catch(function () {
+					showToast('error', 'Error de red al consultar los usuarios.');
+				})
+				.finally(function () {
+					tableHost.style.opacity = '1';
+					if (refreshBtn) {
+						refreshBtn.disabled = false;
+						refreshBtn.classList.remove('is-spinning');
+					}
+				});
+		}
+
+		function openUserDetailModal(userId) {
+			if (!detailModal || !detailBody || !window.capIaAdmin) return;
+
+			detailBody.innerHTML = '' +
+				'<div class="cap-stu-modal-hero">' +
+					'<div class="cap-stu-avatar is-lg"><span class="dashicons dashicons-admin-users"></span></div>' +
+					'<div><h3 id="cap-usr-detail-title">Cargando usuario...</h3><div class="cap-stu-modal-hero-meta">Consultando información y cursos en LearnPress</div></div>' +
+				'</div>' +
+				'<div class="cap-cat-modal-content"><div class="cap-stu-loading">Cargando perfil...</div></div>';
+
+			detailModal.hidden = false;
+			detailModal.setAttribute('aria-hidden', 'false');
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_get_student_detail');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('user_id', String(userId));
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data || !json.data.student) {
+						detailBody.querySelector('.cap-cat-modal-content').innerHTML =
+							'<div class="cap-cb-alert is-error">No se pudo cargar el perfil del usuario.</div>';
+						return;
+					}
+					var s = json.data.student;
+					var courses = Array.isArray(json.data.courses) ? json.data.courses : [];
+					var avatar = s.avatar_url
+						? '<img src="' + escapeHtml(s.avatar_url) + '" alt="' + escapeHtml(s.name) + '">'
+						: escapeHtml(s.initials || 'U');
+
+					var rowsHtml = courses.length
+						? courses.map(function (c) {
+							var doneClass = c.progress_pct >= 100 ? ' is-done' : '';
+							return '<tr>' +
+								'<td><strong>' + escapeHtml(c.course_title) + '</strong><span class="cap-cat-stat-sub">Inscrito: ' + escapeHtml(c.enrolled_at) + '</span></td>' +
+								'<td><div class="cap-stu-prog-wrap"><div class="cap-stu-prog-head"><span class="cap-stu-prog-pct">' + escapeHtml(c.progress_pct) + '%</span></div><div class="cap-stu-prog-track"><div class="cap-stu-prog-fill' + doneClass + '" style="width:' + escapeHtml(c.progress_pct) + '%;"></div></div></div></td>' +
+								'<td><span class="cap-stu-badge ' + escapeHtml(c.status_badge) + '">' + escapeHtml(c.status_label) + '</span></td>' +
+							'</tr>';
+						}).join('')
+						: '<tr><td colspan="3" class="cap-cb-muted" style="text-align:center;padding:18px;">Este usuario no tiene cursos inscritos en LearnPress.</td></tr>';
+
+					detailBody.innerHTML = '' +
+						'<div class="cap-stu-modal-hero">' +
+							'<div class="cap-stu-avatar is-lg">' + avatar + '</div>' +
+							'<div>' +
+								'<h3 id="cap-usr-detail-title">' + escapeHtml(s.name) + '</h3>' +
+								'<div class="cap-stu-modal-hero-meta">' + escapeHtml(s.email) + ' · @' + escapeHtml(s.username) + ' · Registro: ' + escapeHtml(s.registered_at) + '</div>' +
+							'</div>' +
+						'</div>' +
+						'<div class="cap-cat-modal-content">' +
+							'<div class="cap-cat-modal-stats">' +
+								'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-book-alt"></span>' + escapeHtml(s.total_courses) + ' ' + (s.total_courses === 1 ? 'curso' : 'cursos') + '</span>' +
+								'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-awards"></span>' + escapeHtml(s.completed) + ' completados</span>' +
+								'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-chart-line"></span>' + escapeHtml(s.avg_progress) + '% progreso promedio</span>' +
+							'</div>' +
+							'<div class="cap-stu-modal-list">' +
+								'<table class="cap-cat-table"><thead><tr><th>Curso</th><th>Progreso</th><th>Estado</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
+							'</div>' +
+							'<div class="cap-cat-modal-actions">' +
+								'<button type="button" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm" data-close-usr-modal="detail">Cerrar</button>' +
+							'</div>' +
+						'</div>';
+				})
+				.catch(function () {
+					var cHost = detailBody.querySelector('.cap-cat-modal-content');
+					if (cHost) cHost.innerHTML = '<div class="cap-cb-alert is-error">Error de red al cargar el usuario.</div>';
+				});
+		}
+
+		function openDeleteModal(usersList) {
+			if (!delModal || !delList || !usersList.length) return;
+			var deletable = usersList.filter(function (u) { return u && u.can_delete; });
+			if (!deletable.length) return;
+
+			state.pendingDeleteUsers = deletable;
+			var withCourses = deletable.filter(function (u) { return (parseInt(u.courses_count, 10) || 0) > 0; }).length;
+
+			if (delSubtitle) {
+				delSubtitle.textContent = deletable.length === 1
+					? 'Estás a punto de eliminar permanentemente 1 usuario'
+					: ('Estás a punto de eliminar permanentemente ' + deletable.length + ' usuarios');
+			}
+
+			if (delWarning) {
+				if (withCourses > 0) {
+					delWarning.hidden = false;
+					delWarning.innerHTML = '<strong>Atención:</strong> <strong>' + escapeHtml(withCourses) + '</strong> de los usuarios seleccionados tienen cursos inscritos en LearnPress.';
+				} else {
+					delWarning.hidden = true;
+				}
+			}
+
+			delList.innerHTML = deletable.map(function (u) {
+				return '<li>' +
+					'<span><strong>' + escapeHtml(u.name) + '</strong> <small class="cap-cb-muted">(' + escapeHtml(u.email) + ')</small></span>' +
+					'<span class="cap-usr-role-pill ' + escapeHtml(u.role_badge) + '">' + escapeHtml(u.role_label) + '</span>' +
+				'</li>';
+			}).join('');
+
+			if (delConfirmBtn) {
+				delConfirmBtn.disabled = false;
+				delConfirmBtn.innerHTML = '<span class="dashicons dashicons-trash"></span><span>Eliminar (' + deletable.length + ')</span>';
+			}
+
+			delModal.hidden = false;
+			delModal.setAttribute('aria-hidden', 'false');
+		}
+
+		function closeModal(which) {
+			var target = which === 'delete' ? delModal : detailModal;
+			if (!target) return;
+			target.hidden = true;
+			target.setAttribute('aria-hidden', 'true');
+			if (which === 'delete') state.pendingDeleteUsers = [];
+		}
+
+		function executeDeleteUsers() {
+			if (!state.pendingDeleteUsers.length || !window.capIaAdmin) return;
+			var ids = state.pendingDeleteUsers.map(function (u) { return u.id; });
+			if (delConfirmBtn) {
+				delConfirmBtn.disabled = true;
+				delConfirmBtn.textContent = 'Eliminando...';
+			}
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_delete_users');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('user_ids', ids.join(','));
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) {
+						showToast('error', '<strong>Error:</strong> ' + escapeHtml((json && json.data && json.data.message) || 'No se pudieron eliminar los usuarios.'));
+						return;
+					}
+					(json.data.deleted_ids || []).forEach(function (did) {
+						delete state.selectedMap[did];
+					});
+					closeModal('delete');
+					showToast('success', '<strong>✓ ' + escapeHtml(json.data.message) + '</strong>');
+					fetchUsers(false);
+				})
+				.catch(function () {
+					showToast('error', '<strong>Error de red:</strong> No se pudo completar la eliminación.');
+				})
+				.finally(function () {
+					if (delConfirmBtn) delConfirmBtn.disabled = false;
+				});
+		}
+
+		// Listeners
+		if (searchInput) {
+			searchInput.addEventListener('input', function () {
+				state.search = searchInput.value;
+				state.page = 1;
+				if (state.debounceTimer) clearTimeout(state.debounceTimer);
+				state.debounceTimer = setTimeout(function () { fetchUsers(false); }, 280);
+			});
+		}
+		if (roleSelect) {
+			roleSelect.addEventListener('change', function () {
+				state.role = roleSelect.value;
+				state.page = 1;
+				fetchUsers(false);
+			});
+		}
+		if (enrollSelect) {
+			enrollSelect.addEventListener('change', function () {
+				state.enrollment = enrollSelect.value;
+				state.page = 1;
+				fetchUsers(false);
+			});
+		}
+		if (perPageSelect) {
+			perPageSelect.addEventListener('change', function () {
+				state.perPage = parseInt(perPageSelect.value, 10) || 15;
+				state.page = 1;
+				fetchUsers(false);
+			});
+		}
+		if (sortSelect) {
+			sortSelect.addEventListener('change', function () {
+				state.sort = sortSelect.value;
+				state.page = 1;
+				fetchUsers(false);
+			});
+		}
+		if (resetBtn) {
+			resetBtn.addEventListener('click', function () {
+				state.search = '';
+				state.role = 'all';
+				state.enrollment = 'all';
+				state.sort = 'recent';
+				state.page = 1;
+				if (searchInput) searchInput.value = '';
+				if (roleSelect) roleSelect.value = 'all';
+				if (enrollSelect) enrollSelect.value = 'all';
+				if (sortSelect) sortSelect.value = 'recent';
+				fetchUsers(false);
+			});
+		}
+		if (refreshBtn) {
+			refreshBtn.addEventListener('click', function () { fetchUsers(true); });
+		}
+		if (selectPageCb) {
+			selectPageCb.addEventListener('change', function () {
+				var checked = selectPageCb.checked;
+				var items = (state.result && state.result.items) || [];
+				items.forEach(function (u) {
+					if (!u.can_delete) return;
+					if (checked) state.selectedMap[u.id] = u;
+					else delete state.selectedMap[u.id];
+				});
+				renderUsersTable();
+			});
+		}
+		if (bulkClearBtn) {
+			bulkClearBtn.addEventListener('click', function () {
+				state.selectedMap = {};
+				renderUsersTable();
+			});
+		}
+		if (bulkDeleteBtn) {
+			bulkDeleteBtn.addEventListener('click', function () {
+				var list = Object.keys(state.selectedMap).map(function (k) { return state.selectedMap[k]; });
+				if (list.length) openDeleteModal(list);
+			});
+		}
+		if (delConfirmBtn) {
+			delConfirmBtn.addEventListener('click', executeDeleteUsers);
+		}
+		if (paginationHost) {
+			paginationHost.addEventListener('click', function (e) {
+				var btn = e.target.closest('button[data-usr-page]');
+				if (!btn || btn.disabled) return;
+				state.page = parseInt(btn.getAttribute('data-usr-page'), 10) || 1;
+				fetchUsers(false);
+				root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			});
+		}
+
+		tableHost.addEventListener('click', function (e) {
+			var detailBtn = e.target.closest('[data-usr-detail]');
+			if (detailBtn) {
+				openUserDetailModal(detailBtn.getAttribute('data-usr-detail'));
+				return;
+			}
+			var delBtn = e.target.closest('[data-usr-delete]');
+			if (delBtn) {
+				var u = findUserOnPage(delBtn.getAttribute('data-usr-delete'));
+				if (u) openDeleteModal([u]);
+			}
+		});
+
+		tableHost.addEventListener('change', function (e) {
+			if (!e.target) return;
+			if (e.target.id === 'cap-usr-thead-check') {
+				var checkedAll = e.target.checked;
+				var items = (state.result && state.result.items) || [];
+				items.forEach(function (u) {
+					if (!u.can_delete) return;
+					if (checkedAll) state.selectedMap[u.id] = u;
+					else delete state.selectedMap[u.id];
+				});
+				renderUsersTable();
+				return;
+			}
+			if (e.target.classList && e.target.classList.contains('cap-usr-row-check')) {
+				var uid = parseInt(e.target.getAttribute('data-usr-check'), 10);
+				var uObj = findUserOnPage(uid);
+				if (e.target.checked && uObj) state.selectedMap[uid] = uObj;
+				else delete state.selectedMap[uid];
+				var tr = e.target.closest('tr');
+				if (tr) tr.classList.toggle('is-selected', e.target.checked);
+				syncSelectionUI();
+			}
+		});
+
+		[detailModal, delModal].forEach(function (m) {
+			if (!m) return;
+			m.addEventListener('click', function (e) {
+				var closeEl = e.target.closest('[data-close-usr-modal]');
+				if (closeEl) closeModal(closeEl.getAttribute('data-close-usr-modal'));
+			});
+		});
+
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape') {
+				if (detailModal && !detailModal.hidden) closeModal('detail');
+				if (delModal && !delModal.hidden) closeModal('delete');
+			}
+		});
+
+		renderUsersTable();
 	}
 })();
