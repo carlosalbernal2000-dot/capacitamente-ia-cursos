@@ -29,6 +29,7 @@
 		initSettingsTab();
 		initCreateCourseTab();
 		initCoursesCatalogTab();
+		initStudentsDirectoryTab();
 		initUpdateCourseTab();
 		initResourcesTab();
 	});
@@ -1736,7 +1737,9 @@
 							'<span class="cap-cat-stat-sub">' + escapeHtml(subCounts) + '</span>' +
 						'</td>' +
 						'<td class="cap-cat-stat-cell">' +
-							'<span class="cap-cat-num-badge is-indigo">' + escapeHtml(c.students) + '</span>' +
+							'<button type="button" class="cap-cat-num-badge is-indigo cap-cat-num-btn" data-students-id="' + escapeHtml(c.id) + '" title="Ver estudiantes inscritos">' +
+								escapeHtml(c.students) +
+							'</button>' +
 						'</td>' +
 						'<td>' + renderStatusToggle(c) + '</td>' +
 						'<td>' +
@@ -1802,7 +1805,7 @@
 								'<div class="cap-cat-metric-chip" title="Duración"><span class="dashicons dashicons-clock"></span><span>' + escapeHtml(c.duration) + '</span></div>' +
 								'<div class="cap-cat-metric-chip" title="Módulos / Unidades"><span class="dashicons dashicons-networking"></span><span>' + escapeHtml(c.modules) + ' mód · ' + escapeHtml(c.lessons) + ' lec</span></div>' +
 								'<div class="cap-cat-metric-chip" title="Cuestionarios"><span class="dashicons dashicons-editor-help"></span><span>' + escapeHtml(c.quizzes) + ' cuest.</span></div>' +
-								'<div class="cap-cat-metric-chip" title="Estudiantes inscritos"><span class="dashicons dashicons-groups"></span><span>' + escapeHtml(c.students) + ' estud.</span></div>' +
+								'<button type="button" class="cap-cat-metric-chip cap-cat-metric-btn" data-students-id="' + escapeHtml(c.id) + '" title="Ver estudiantes inscritos"><span class="dashicons dashicons-groups"></span><span>' + escapeHtml(c.students) + ' estud.</span></button>' +
 							'</div>' +
 						'</div>' +
 						'<div class="cap-cat-card-footer">' +
@@ -1928,7 +1931,7 @@
 						'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-clock"></span>' + escapeHtml(c.duration) + '</span>' +
 						'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-networking"></span>' + escapeHtml(c.modules) + ' módulos · ' + escapeHtml(c.lessons) + ' lecciones</span>' +
 						'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-editor-help"></span>' + escapeHtml(c.quizzes) + ' cuestionarios</span>' +
-						'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-groups"></span>' + escapeHtml(c.students) + ' estudiantes</span>' +
+						'<button type="button" class="cap-cat-modal-stat cap-cat-modal-stat-btn" data-students-id="' + escapeHtml(c.id) + '" title="Ver listado de estudiantes inscritos"><span class="dashicons dashicons-groups"></span>' + escapeHtml(c.students) + ' ' + (parseInt(c.students, 10) === 1 ? 'estudiante' : 'estudiantes') + '</button>' +
 						'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-tag"></span>' + escapeHtml(c.price) + ' · ' + escapeHtml(c.status_label) + '</span>' +
 					'</div>' +
 					(c.excerpt ? '<p class="cap-cat-modal-desc">' + escapeHtml(c.excerpt) + '</p>' : '') +
@@ -1973,7 +1976,12 @@
 						html += '<div class="cap-cat-curr-unit-head">' + escapeHtml(sec.titulo || ('Unidad ' + (idx + 1))) + '</div>';
 						html += '<ul class="cap-cat-curr-list">';
 						(sec.lecciones || []).forEach(function (l) {
-							html += '<li><span class="cap-cat-curr-item-left"><span class="dashicons dashicons-media-text"></span>' + escapeHtml(l.titulo) + '</span><span class="cap-cb-muted">' + escapeHtml(l.duracion || '') + '</span></li>';
+							var dur = String(l.duracion || '')
+								.replace(/\bminutes?\b/i, 'min')
+								.replace(/\bhours?\b/i, 'h')
+								.replace(/\bdays?\b/i, 'días')
+								.replace(/\bweeks?\b/i, 'sem');
+							html += '<li><span class="cap-cat-curr-item-left"><span class="dashicons dashicons-media-text"></span>' + escapeHtml(l.titulo) + '</span><span class="cap-cb-muted">' + escapeHtml(dur) + '</span></li>';
 						});
 						(sec.cuestionarios || []).forEach(function (q) {
 							var qCnt = Array.isArray(q.preguntas) ? q.preguntas.length : 0;
@@ -1988,6 +1996,135 @@
 				})
 				.catch(function () {
 					currHost.innerHTML = '<h4>Estructura del curso en LearnPress</h4><p class="cap-cb-muted">Error al consultar el temario.</p>';
+				});
+		}
+
+		function openCourseStudentsModal(courseId) {
+			var c = findCourseById(courseId);
+			if (!modal || !modalBody || !window.capIaAdmin) return;
+
+			var title = c ? c.title : ('Curso #' + courseId);
+			modalBody.innerHTML = '' +
+				'<div class="cap-stu-modal-hero">' +
+					'<div class="cap-stu-avatar is-lg"><span class="dashicons dashicons-groups"></span></div>' +
+					'<div>' +
+						'<h3 id="cap-cat-modal-title">Estudiantes inscritos</h3>' +
+						'<div class="cap-stu-modal-hero-meta">' + escapeHtml(title) + '</div>' +
+					'</div>' +
+				'</div>' +
+				'<div class="cap-cat-modal-content">' +
+					'<div class="cap-stu-loading">Cargando estudiantes inscritos desde LearnPress...</div>' +
+				'</div>';
+
+			modal.hidden = false;
+			modal.setAttribute('aria-hidden', 'false');
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_get_course_students');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('course_id', String(courseId));
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) {
+						modalBody.querySelector('.cap-cat-modal-content').innerHTML =
+							'<div class="cap-cb-alert is-error">' + escapeHtml((json && json.data && json.data.message) || 'No se pudieron cargar los estudiantes.') + '</div>';
+						return;
+					}
+
+					var d = json.data;
+					var students = Array.isArray(d.students) ? d.students : [];
+					var courseInfo = d.course || {};
+
+					function renderStudentsRows(filterText) {
+						var q = String(filterText || '').trim().toLowerCase();
+						var filtered = students.filter(function (s) {
+							if (!q) return true;
+							return (s.name + ' ' + s.email + ' ' + s.username + ' ' + s.status_label).toLowerCase().indexOf(q) !== -1;
+						});
+
+						if (!filtered.length) {
+							return '<div class="cap-cat-empty" style="padding:28px 16px;"><p style="margin:0;">' +
+								(students.length ? 'Ningún estudiante coincide con tu búsqueda.' : 'Este curso aún no tiene estudiantes reales registrados en LearnPress.') +
+								'</p></div>';
+						}
+
+						var rows = filtered.map(function (s) {
+							var avatar = s.avatar_url
+								? '<img src="' + escapeHtml(s.avatar_url) + '" alt="' + escapeHtml(s.name) + '" loading="lazy">'
+								: escapeHtml(s.initials || 'E');
+							var doneClass = s.progress_pct >= 100 ? ' is-done' : '';
+							var itemsText = s.total_items > 0 ? (s.completed_items + '/' + s.total_items) : '—';
+							return '' +
+								'<tr>' +
+									'<td>' +
+										'<div class="cap-stu-person">' +
+											'<div class="cap-stu-avatar">' + avatar + '</div>' +
+											'<div>' +
+												'<strong style="display:block;font-size:13px;color:#1e293b;">' + escapeHtml(s.name) + '</strong>' +
+												'<span class="cap-stu-email">' + escapeHtml(s.email) + '</span>' +
+											'</div>' +
+										'</div>' +
+									'</td>' +
+									'<td class="cap-cat-duration">' + escapeHtml(s.enrolled_at) + '</td>' +
+									'<td>' +
+										'<div class="cap-stu-prog-wrap">' +
+											'<div class="cap-stu-prog-head">' +
+												'<span class="cap-stu-prog-pct">' + escapeHtml(s.progress_pct) + '%</span>' +
+												'<span class="cap-stu-prog-items">' + escapeHtml(itemsText) + '</span>' +
+											'</div>' +
+											'<div class="cap-stu-prog-track"><div class="cap-stu-prog-fill' + doneClass + '" style="width:' + escapeHtml(s.progress_pct) + '%;"></div></div>' +
+										'</div>' +
+									'</td>' +
+									'<td><span class="cap-stu-badge ' + escapeHtml(s.status_badge) + '">' + escapeHtml(s.status_label) + '</span></td>' +
+								'</tr>';
+						}).join('');
+
+						return '' +
+							'<table class="cap-cat-table">' +
+								'<thead><tr><th>Estudiante</th><th>Inscrito</th><th>Progreso</th><th>Estado</th></tr></thead>' +
+								'<tbody>' + rows + '</tbody>' +
+							'</table>';
+					}
+
+					var fakeNote = '';
+					if (courseInfo.fake_students > 0) {
+						fakeNote = '<div class="cap-stu-modal-note">Mostrando <strong>' + escapeHtml(courseInfo.real_students) + '</strong> estudiantes reales con cuenta en LearnPress (+ ' + escapeHtml(courseInfo.fake_students) + ' de conteo base configurado en el curso).</div>';
+					}
+
+					var contentHtml = '' +
+						'<div class="cap-cat-modal-stats">' +
+							'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-groups"></span>' + escapeHtml(courseInfo.real_students) + ' inscritos reales</span>' +
+							'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-tag"></span>Curso #' + escapeHtml(courseInfo.id) + '</span>' +
+						'</div>' +
+						fakeNote +
+						(students.length > 0
+							? '<div class="cap-stu-modal-search"><div class="cap-cat-input-wrap"><span class="dashicons dashicons-search"></span><input type="text" id="cap-modal-stu-search" placeholder="Filtrar estudiante por nombre o correo..." style="width:100%;height:38px;border:1px solid #d7dce6;border-radius:9px;padding:0 12px 0 34px;font-size:13px;"></div></div>'
+							: '') +
+						'<div class="cap-stu-modal-list" id="cap-modal-stu-list">' + renderStudentsRows('') + '</div>' +
+						'<div class="cap-cat-modal-actions">' +
+							'<a href="' + escapeHtml(d.export_url) + '" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm"><span class="dashicons dashicons-upload"></span> Exportar CSV</a>' +
+							'<a href="' + escapeHtml(d.directory_url) + '" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm"><span class="dashicons dashicons-groups"></span> Ver en Estudiantes</a>' +
+						'</div>';
+
+					var contentHost = modalBody.querySelector('.cap-cat-modal-content');
+					if (contentHost) {
+						contentHost.innerHTML = contentHtml;
+						var modalSearch = document.getElementById('cap-modal-stu-search');
+						var listBox = document.getElementById('cap-modal-stu-list');
+						if (modalSearch && listBox) {
+							modalSearch.addEventListener('input', function () {
+								listBox.innerHTML = renderStudentsRows(modalSearch.value);
+							});
+						}
+					}
+				})
+				.catch(function () {
+					var contentHost = modalBody.querySelector('.cap-cat-modal-content');
+					if (contentHost) {
+						contentHost.innerHTML = '<div class="cap-cb-alert is-error">Error de red al consultar los estudiantes inscritos.</div>';
+					}
 				});
 		}
 
@@ -2143,6 +2280,12 @@
 				return;
 			}
 
+			var studentsTrigger = e.target.closest('[data-students-id]');
+			if (studentsTrigger) {
+				openCourseStudentsModal(studentsTrigger.getAttribute('data-students-id'));
+				return;
+			}
+
 			var previewTrigger = e.target.closest('[data-preview-id]');
 			if (previewTrigger) {
 				openPreviewModal(previewTrigger.getAttribute('data-preview-id'));
@@ -2169,6 +2312,11 @@
 			modal.addEventListener('click', function (e) {
 				if (e.target && e.target.closest('[data-close-modal="1"]')) {
 					closePreviewModal();
+					return;
+				}
+				var modalStuTrigger = e.target.closest('[data-students-id]');
+				if (modalStuTrigger) {
+					openCourseStudentsModal(modalStuTrigger.getAttribute('data-students-id'));
 				}
 			});
 			document.addEventListener('keydown', function (e) {
@@ -2180,5 +2328,521 @@
 
 		updateKPIs();
 		render();
+	}
+
+	/* =========================================================================
+	   TAB: ESTUDIANTES INSCRITOS (DIRECTORIO + PROGRESO + PERFIL + CSV)
+	   ========================================================================= */
+	function initStudentsDirectoryTab() {
+		var root = document.getElementById('cap-students-directory-root');
+		var dataEl = document.getElementById('cap-students-initial-data');
+		var tableHost = document.getElementById('cap-stu-table-host');
+		if (!root || !dataEl || !tableHost) return;
+
+		var initial = {};
+		try {
+			initial = JSON.parse(dataEl.textContent || '{}');
+		} catch (e) {
+			initial = {};
+		}
+
+		var searchInput = document.getElementById('cap-stu-search');
+		var courseSelect = document.getElementById('cap-stu-course');
+		var statusSelect = document.getElementById('cap-stu-status');
+		var resetBtn = document.getElementById('cap-stu-reset');
+		var perPageSelect = document.getElementById('cap-stu-perpage');
+		var sortSelect = document.getElementById('cap-stu-sort');
+		var refreshBtn = document.getElementById('cap-stu-refresh');
+		var exportLink = document.getElementById('cap-stu-export');
+		var countPill = document.getElementById('cap-stu-count-pill');
+		var footerInfo = document.getElementById('cap-stu-footer-info');
+		var paginationHost = document.getElementById('cap-stu-pagination');
+		var toastBox = document.getElementById('cap-stu-toast');
+		var modeButtons = document.querySelectorAll('.cap-stu-mode-btn');
+
+		var kpiUnique = document.getElementById('cap-stu-kpi-unique');
+		var kpiEnroll = document.getElementById('cap-stu-kpi-enrollments');
+		var kpiProg = document.getElementById('cap-stu-kpi-progress');
+		var kpiComp = document.getElementById('cap-stu-kpi-completed');
+
+		var modal = document.getElementById('cap-stu-modal');
+		var modalBody = document.getElementById('cap-stu-modal-body');
+
+		var state = {
+			mode: initial.mode || 'enrollments',
+			courseId: parseInt(initial.course_id, 10) || 0,
+			status: 'all',
+			search: '',
+			sort: 'recent',
+			perPage: 15,
+			page: 1,
+			exportBase: initial.export_base || '',
+			result: initial.result || { items: [], total: 0, page: 1, per_page: 15, total_pages: 1 },
+			debounceTimer: null,
+			toastTimer: null
+		};
+
+		function showToast(type, html) {
+			if (!toastBox) return;
+			if (state.toastTimer) clearTimeout(state.toastTimer);
+			toastBox.hidden = false;
+			toastBox.className = 'cap-cb-alert is-' + type;
+			toastBox.innerHTML = html;
+			state.toastTimer = setTimeout(function () { toastBox.hidden = true; }, 4000);
+		}
+
+		function updateExportHref() {
+			if (!exportLink || !state.exportBase) return;
+			try {
+				var u = new URL(state.exportBase, window.location.origin);
+				if (state.courseId > 0) u.searchParams.set('course_id', String(state.courseId));
+				else u.searchParams.delete('course_id');
+				if (state.status && state.status !== 'all') u.searchParams.set('status', state.status);
+				else u.searchParams.delete('status');
+				if (state.search.trim() !== '') u.searchParams.set('search', state.search.trim());
+				else u.searchParams.delete('search');
+				exportLink.href = u.toString();
+			} catch (e) { /* keep base */ }
+		}
+
+		function updateKpis(kpis) {
+			if (!kpis) return;
+			if (kpiUnique) kpiUnique.textContent = (kpis.unique_students || 0).toLocaleString('es-EC');
+			if (kpiEnroll) kpiEnroll.textContent = (kpis.total_enrollments || 0).toLocaleString('es-EC');
+			if (kpiProg) kpiProg.textContent = (kpis.in_progress || 0).toLocaleString('es-EC');
+			if (kpiComp) kpiComp.textContent = (kpis.completed || 0).toLocaleString('es-EC');
+		}
+
+		function syncModeControls() {
+			modeButtons.forEach(function (btn) {
+				btn.classList.toggle('is-active', btn.getAttribute('data-mode') === state.mode);
+			});
+			if (sortSelect) {
+				var thirdOpt = sortSelect.querySelector('option[value="course_asc"], option[value="courses_desc"]');
+				if (thirdOpt) {
+					if (state.mode === 'grouped') {
+						thirdOpt.value = 'courses_desc';
+						thirdOpt.textContent = 'Más cursos inscritos';
+						if (state.sort === 'course_asc') state.sort = 'courses_desc';
+					} else {
+						thirdOpt.value = 'course_asc';
+						thirdOpt.textContent = 'Curso (A–Z)';
+						if (state.sort === 'courses_desc') state.sort = 'course_asc';
+					}
+					sortSelect.value = state.sort;
+				}
+			}
+		}
+
+		function renderEnrollmentsTable(items) {
+			var rows = items.map(function (r) {
+				var avatar = r.avatar_url
+					? '<img src="' + escapeHtml(r.avatar_url) + '" alt="' + escapeHtml(r.name) + '" loading="lazy">'
+					: escapeHtml(r.initials || 'E');
+				var doneClass = r.progress_pct >= 100 ? ' is-done' : '';
+				var itemsText = r.total_items > 0 ? (r.completed_items + '/' + r.total_items + ' ítems') : 'Sin ítems';
+
+				return '' +
+					'<tr>' +
+						'<td>' +
+							'<div class="cap-stu-person">' +
+								'<div class="cap-stu-avatar">' + avatar + '</div>' +
+								'<div>' +
+									'<button type="button" class="cap-stu-name-btn" data-student-id="' + escapeHtml(r.user_id) + '">' + escapeHtml(r.name) + '</button>' +
+									'<span class="cap-stu-email">' + escapeHtml(r.email) + '</span>' +
+								'</div>' +
+							'</div>' +
+						'</td>' +
+						'<td class="cap-cat-course-cell">' +
+							'<strong style="font-size:13.5px;color:#1e293b;display:block;line-height:1.35;">' + escapeHtml(r.course_title) + '</strong>' +
+							'<span class="cap-cat-stat-sub">Curso #' + escapeHtml(r.course_id) + '</span>' +
+						'</td>' +
+						'<td class="cap-cat-duration">' + escapeHtml(r.enrolled_at) + '</td>' +
+						'<td>' +
+							'<div class="cap-stu-prog-wrap">' +
+								'<div class="cap-stu-prog-head">' +
+									'<span class="cap-stu-prog-pct">' + escapeHtml(r.progress_pct) + '%</span>' +
+									'<span class="cap-stu-prog-items">' + escapeHtml(itemsText) + '</span>' +
+								'</div>' +
+								'<div class="cap-stu-prog-track"><div class="cap-stu-prog-fill' + doneClass + '" style="width:' + escapeHtml(r.progress_pct) + '%;"></div></div>' +
+							'</div>' +
+						'</td>' +
+						'<td><span class="cap-stu-badge ' + escapeHtml(r.status_badge) + '">' + escapeHtml(r.status_label) + '</span></td>' +
+						'<td>' +
+							'<div class="cap-cat-actions">' +
+								'<button type="button" class="cap-cat-act-btn is-view" data-student-id="' + escapeHtml(r.user_id) + '" title="Ver perfil y todos los cursos del estudiante">' +
+									'<span class="dashicons dashicons-visibility"></span>' +
+								'</button>' +
+								'<a href="' + escapeHtml(r.update_ia_url) + '" class="cap-cat-act-btn is-ai" title="Actualizar este curso con IA">' +
+									'<span class="dashicons dashicons-edit"></span>' +
+								'</a>' +
+							'</div>' +
+						'</td>' +
+					'</tr>';
+			}).join('');
+
+			return '' +
+				'<div class="cap-cat-table-wrap">' +
+					'<table class="cap-cat-table">' +
+						'<thead>' +
+							'<tr>' +
+								'<th>Estudiante</th>' +
+								'<th>Curso</th>' +
+								'<th>Inscripción</th>' +
+								'<th>Progreso</th>' +
+								'<th>Estado</th>' +
+								'<th>Acciones</th>' +
+							'</tr>' +
+						'</thead>' +
+						'<tbody>' + rows + '</tbody>' +
+					'</table>' +
+				'</div>';
+		}
+
+		function renderGroupedTable(items) {
+			var rows = items.map(function (s) {
+				var avatar = s.avatar_url
+					? '<img src="' + escapeHtml(s.avatar_url) + '" alt="' + escapeHtml(s.name) + '" loading="lazy">'
+					: escapeHtml(s.initials || 'E');
+				var chips = (s.course_preview || []).map(function (t) {
+					return '<span class="cap-stu-course-chip" title="' + escapeHtml(t) + '">' + escapeHtml(t) + '</span>';
+				}).join('');
+				if (s.more_courses > 0) {
+					chips += '<span class="cap-stu-course-chip is-more">+' + escapeHtml(s.more_courses) + ' más</span>';
+				}
+
+				return '' +
+					'<tr>' +
+						'<td>' +
+							'<div class="cap-stu-person">' +
+								'<div class="cap-stu-avatar">' + avatar + '</div>' +
+								'<div>' +
+									'<button type="button" class="cap-stu-name-btn" data-student-id="' + escapeHtml(s.user_id) + '">' + escapeHtml(s.name) + '</button>' +
+									'<span class="cap-stu-email">' + escapeHtml(s.email) + '</span>' +
+								'</div>' +
+							'</div>' +
+						'</td>' +
+						'<td><div class="cap-stu-course-chips">' + chips + '</div></td>' +
+						'<td class="cap-cat-stat-cell"><span class="cap-cat-num-badge is-indigo">' + escapeHtml(s.courses_count) + '</span></td>' +
+						'<td class="cap-cat-stat-cell"><span class="cap-cat-num-badge is-cyan">' + escapeHtml(s.completed_count) + '</span></td>' +
+						'<td class="cap-cat-duration">' + escapeHtml(s.last_enrolled) + '</td>' +
+						'<td>' +
+							'<div class="cap-cat-actions">' +
+								'<button type="button" class="cap-cat-act-btn is-view" data-student-id="' + escapeHtml(s.user_id) + '" title="Ver detalle y progreso del estudiante">' +
+									'<span class="dashicons dashicons-visibility"></span>' +
+								'</button>' +
+							'</div>' +
+						'</td>' +
+					'</tr>';
+			}).join('');
+
+			return '' +
+				'<div class="cap-cat-table-wrap">' +
+					'<table class="cap-cat-table">' +
+						'<thead>' +
+							'<tr>' +
+								'<th>Estudiante</th>' +
+								'<th>Cursos inscritos</th>' +
+								'<th>Total cursos</th>' +
+								'<th>Completados</th>' +
+								'<th>Última inscripción</th>' +
+								'<th>Acciones</th>' +
+							'</tr>' +
+						'</thead>' +
+						'<tbody>' + rows + '</tbody>' +
+					'</table>' +
+				'</div>';
+		}
+
+		function renderCurrentResult() {
+			syncModeControls();
+			updateExportHref();
+
+			var res = state.result || { items: [], total: 0, page: 1, per_page: state.perPage, total_pages: 1 };
+			var items = Array.isArray(res.items) ? res.items : [];
+			var total = parseInt(res.total, 10) || 0;
+			var page = parseInt(res.page, 10) || 1;
+			var perPage = parseInt(res.per_page, 10) || state.perPage;
+			var totalPages = parseInt(res.total_pages, 10) || 1;
+
+			if (countPill) {
+				var unitLabel = state.mode === 'grouped'
+					? (total === 1 ? '1 estudiante' : total + ' estudiantes')
+					: (total === 1 ? '1 inscripción' : total + ' inscripciones');
+				countPill.textContent = unitLabel;
+			}
+
+			if (!items.length) {
+				tableHost.innerHTML = '' +
+					'<div class="cap-cat-empty">' +
+						'<span class="dashicons dashicons-groups"></span>' +
+						'<h4>No se encontraron estudiantes</h4>' +
+						'<p>Prueba ajustando los filtros de curso, estado o búsqueda.</p>' +
+					'</div>';
+			} else if (state.mode === 'grouped') {
+				tableHost.innerHTML = renderGroupedTable(items);
+			} else {
+				tableHost.innerHTML = renderEnrollmentsTable(items);
+			}
+
+			if (footerInfo) {
+				if (total === 0) {
+					footerInfo.textContent = 'Sin resultados para los filtros actuales.';
+				} else {
+					var start = (page - 1) * perPage + 1;
+					var end = Math.min(total, start + items.length - 1);
+					footerInfo.textContent = 'Mostrando ' + start + '–' + end + ' de ' + total + ' registros';
+				}
+			}
+
+			if (paginationHost) {
+				if (totalPages <= 1) {
+					paginationHost.innerHTML = '';
+				} else {
+					var pHtml = '<button type="button" class="cap-cat-page-btn" data-stu-page="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>Anterior</button>';
+					var maxBtns = 5;
+					var sP = Math.max(1, page - 2);
+					var eP = Math.min(totalPages, sP + maxBtns - 1);
+					if (eP - sP + 1 < maxBtns) sP = Math.max(1, eP - maxBtns + 1);
+					for (var i = sP; i <= eP; i++) {
+						pHtml += '<button type="button" class="cap-cat-page-btn' + (i === page ? ' is-active' : '') + '" data-stu-page="' + i + '">' + i + '</button>';
+					}
+					pHtml += '<button type="button" class="cap-cat-page-btn" data-stu-page="' + (page + 1) + '"' + (page >= totalPages ? ' disabled' : '') + '>Siguiente</button>';
+					paginationHost.innerHTML = pHtml;
+				}
+			}
+		}
+
+		function fetchStudents(showSuccessToast) {
+			if (!window.capIaAdmin) return;
+			if (refreshBtn) {
+				refreshBtn.disabled = true;
+				refreshBtn.classList.add('is-spinning');
+			}
+			tableHost.style.opacity = '0.55';
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_list_students');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('mode', state.mode);
+			fd.append('course_id', String(state.courseId));
+			fd.append('status', state.status);
+			fd.append('search', state.search.trim());
+			fd.append('sort', state.sort);
+			fd.append('page', String(state.page));
+			fd.append('per_page', String(state.perPage));
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) {
+						showToast('error', 'No se pudo cargar el listado de estudiantes.');
+						return;
+					}
+					state.result = json.data;
+					if (json.data.kpis) updateKpis(json.data.kpis);
+					renderCurrentResult();
+					if (showSuccessToast) {
+						showToast('success', '<strong>✓ Listado actualizado</strong> desde LearnPress.');
+					}
+				})
+				.catch(function () {
+					showToast('error', 'Error de red al consultar estudiantes.');
+				})
+				.finally(function () {
+					tableHost.style.opacity = '1';
+					if (refreshBtn) {
+						refreshBtn.disabled = false;
+						refreshBtn.classList.remove('is-spinning');
+					}
+				});
+		}
+
+		function openStudentDetailModal(userId) {
+			if (!modal || !modalBody || !window.capIaAdmin) return;
+
+			modalBody.innerHTML = '' +
+				'<div class="cap-stu-modal-hero">' +
+					'<div class="cap-stu-avatar is-lg"><span class="dashicons dashicons-admin-users"></span></div>' +
+					'<div><h3 id="cap-stu-modal-title">Cargando estudiante...</h3><div class="cap-stu-modal-hero-meta">Consultando inscripciones y progreso</div></div>' +
+				'</div>' +
+				'<div class="cap-cat-modal-content"><div class="cap-stu-loading">Cargando historial de cursos...</div></div>';
+
+			modal.hidden = false;
+			modal.setAttribute('aria-hidden', 'false');
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_get_student_detail');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('user_id', String(userId));
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data || !json.data.student) {
+						modalBody.querySelector('.cap-cat-modal-content').innerHTML =
+							'<div class="cap-cb-alert is-error">' + escapeHtml((json && json.data && json.data.message) || 'No se pudo cargar el detalle.') + '</div>';
+						return;
+					}
+					var s = json.data.student;
+					var courses = Array.isArray(json.data.courses) ? json.data.courses : [];
+					var avatar = s.avatar_url
+						? '<img src="' + escapeHtml(s.avatar_url) + '" alt="' + escapeHtml(s.name) + '">'
+						: escapeHtml(s.initials || 'E');
+
+					var rowsHtml = courses.length
+						? courses.map(function (c) {
+							var doneClass = c.progress_pct >= 100 ? ' is-done' : '';
+							var itemsText = c.total_items > 0 ? (c.completed_items + '/' + c.total_items) : '—';
+							return '' +
+								'<tr>' +
+									'<td>' +
+										'<strong style="display:block;font-size:13px;color:#1e293b;">' + escapeHtml(c.course_title) + '</strong>' +
+										'<span class="cap-cat-stat-sub">Inscrito: ' + escapeHtml(c.enrolled_at) + '</span>' +
+									'</td>' +
+									'<td>' +
+										'<div class="cap-stu-prog-wrap">' +
+											'<div class="cap-stu-prog-head"><span class="cap-stu-prog-pct">' + escapeHtml(c.progress_pct) + '%</span><span class="cap-stu-prog-items">' + escapeHtml(itemsText) + '</span></div>' +
+											'<div class="cap-stu-prog-track"><div class="cap-stu-prog-fill' + doneClass + '" style="width:' + escapeHtml(c.progress_pct) + '%;"></div></div>' +
+										'</div>' +
+									'</td>' +
+									'<td><span class="cap-stu-badge ' + escapeHtml(c.status_badge) + '">' + escapeHtml(c.status_label) + '</span></td>' +
+									'<td><a href="' + escapeHtml(c.course_url) + '" target="_blank" rel="noopener" class="cap-cat-act-btn is-ext" title="Abrir curso"><span class="dashicons dashicons-external"></span></a></td>' +
+								'</tr>';
+						}).join('')
+						: '<tr><td colspan="4" class="cap-cb-muted" style="text-align:center;padding:20px;">Sin cursos inscritos.</td></tr>';
+
+					modalBody.innerHTML = '' +
+						'<div class="cap-stu-modal-hero">' +
+							'<div class="cap-stu-avatar is-lg">' + avatar + '</div>' +
+							'<div>' +
+								'<h3 id="cap-stu-modal-title">' + escapeHtml(s.name) + '</h3>' +
+								'<div class="cap-stu-modal-hero-meta">' + escapeHtml(s.email) + ' · @' + escapeHtml(s.username) + ' · Registro: ' + escapeHtml(s.registered_at) + '</div>' +
+							'</div>' +
+						'</div>' +
+						'<div class="cap-cat-modal-content">' +
+							'<div class="cap-cat-modal-stats">' +
+								'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-book-alt"></span>' + escapeHtml(s.total_courses) + ' ' + (s.total_courses === 1 ? 'curso' : 'cursos') + '</span>' +
+								'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-awards"></span>' + escapeHtml(s.completed) + ' completados</span>' +
+								'<span class="cap-cat-modal-stat"><span class="dashicons dashicons-chart-line"></span>' + escapeHtml(s.avg_progress) + '% progreso promedio</span>' +
+							'</div>' +
+							'<div class="cap-stu-modal-list">' +
+								'<table class="cap-cat-table">' +
+									'<thead><tr><th>Curso</th><th>Progreso</th><th>Estado</th><th>Ver</th></tr></thead>' +
+									'<tbody>' + rowsHtml + '</tbody>' +
+								'</table>' +
+							'</div>' +
+							'<div class="cap-cat-modal-actions">' +
+								(s.edit_user_url ? '<a href="' + escapeHtml(s.edit_user_url) + '" target="_blank" rel="noopener" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm"><span class="dashicons dashicons-admin-users"></span> Ver usuario en WordPress</a>' : '') +
+								'<button type="button" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm" data-close-stu-modal="1">Cerrar</button>' +
+							'</div>' +
+						'</div>';
+				})
+				.catch(function () {
+					var cHost = modalBody.querySelector('.cap-cat-modal-content');
+					if (cHost) cHost.innerHTML = '<div class="cap-cb-alert is-error">Error de red al consultar el estudiante.</div>';
+				});
+		}
+
+		function closeStuModal() {
+			if (!modal) return;
+			modal.hidden = true;
+			modal.setAttribute('aria-hidden', 'true');
+		}
+
+		// Events
+		if (searchInput) {
+			searchInput.addEventListener('input', function () {
+				state.search = searchInput.value;
+				state.page = 1;
+				if (state.debounceTimer) clearTimeout(state.debounceTimer);
+				state.debounceTimer = setTimeout(function () { fetchStudents(false); }, 280);
+			});
+		}
+		if (courseSelect) {
+			courseSelect.addEventListener('change', function () {
+				state.courseId = parseInt(courseSelect.value, 10) || 0;
+				state.page = 1;
+				fetchStudents(false);
+			});
+		}
+		if (statusSelect) {
+			statusSelect.addEventListener('change', function () {
+				state.status = statusSelect.value;
+				state.page = 1;
+				fetchStudents(false);
+			});
+		}
+		if (perPageSelect) {
+			perPageSelect.addEventListener('change', function () {
+				state.perPage = parseInt(perPageSelect.value, 10) || 15;
+				state.page = 1;
+				fetchStudents(false);
+			});
+		}
+		if (sortSelect) {
+			sortSelect.addEventListener('change', function () {
+				state.sort = sortSelect.value;
+				state.page = 1;
+				fetchStudents(false);
+			});
+		}
+		if (resetBtn) {
+			resetBtn.addEventListener('click', function () {
+				state.search = '';
+				state.courseId = 0;
+				state.status = 'all';
+				state.sort = 'recent';
+				state.page = 1;
+				if (searchInput) searchInput.value = '';
+				if (courseSelect) courseSelect.value = '0';
+				if (statusSelect) statusSelect.value = 'all';
+				if (sortSelect) sortSelect.value = 'recent';
+				fetchStudents(false);
+			});
+		}
+		modeButtons.forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				var m = btn.getAttribute('data-mode');
+				if (m !== 'enrollments' && m !== 'grouped') return;
+				if (state.mode === m) return;
+				state.mode = m;
+				state.page = 1;
+				syncModeControls();
+				fetchStudents(false);
+			});
+		});
+		if (refreshBtn) {
+			refreshBtn.addEventListener('click', function () { fetchStudents(true); });
+		}
+		if (paginationHost) {
+			paginationHost.addEventListener('click', function (e) {
+				var btn = e.target.closest('button[data-stu-page]');
+				if (!btn || btn.disabled) return;
+				state.page = parseInt(btn.getAttribute('data-stu-page'), 10) || 1;
+				fetchStudents(false);
+				root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			});
+		}
+		tableHost.addEventListener('click', function (e) {
+			var trigger = e.target.closest('[data-student-id]');
+			if (trigger) {
+				openStudentDetailModal(trigger.getAttribute('data-student-id'));
+			}
+		});
+		if (modal) {
+			modal.addEventListener('click', function (e) {
+				if (e.target && e.target.closest('[data-close-stu-modal="1"]')) {
+					closeStuModal();
+				}
+			});
+			document.addEventListener('keydown', function (e) {
+				if (e.key === 'Escape' && !modal.hidden) {
+					closeStuModal();
+				}
+			});
+		}
+
+		renderCurrentResult();
 	}
 })();

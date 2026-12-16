@@ -28,6 +28,12 @@ class Cap_IA_Admin_Page {
 				'title'       => 'Catálogo de Cursos',
 				'subtitle'    => 'Explora, filtra y gestiona todos los cursos de Fundación Capacitamente en vista de lista o cuadrícula.',
 			),
+			'estudiantes'   => array(
+				'label'       => 'Estudiantes',
+				'icon'        => 'dashicons-groups',
+				'title'       => 'Estudiantes Inscritos',
+				'subtitle'    => 'Consulta inscripciones reales en LearnPress, progreso por curso, estado de finalización y exportación a CSV.',
+			),
 			'actualizar'    => array(
 				'label'       => 'Actualizar Curso',
 				'icon'        => 'dashicons-update',
@@ -152,6 +158,8 @@ class Cap_IA_Admin_Page {
 							self::render_crear_tab( $current, $has_api_key );
 						} elseif ( 'cursos' === $active_tab ) {
 							self::render_cursos_tab( $current );
+						} elseif ( 'estudiantes' === $active_tab ) {
+							self::render_estudiantes_tab( $current, $course_id );
 						} elseif ( 'actualizar' === $active_tab ) {
 							self::render_actualizar_tab( $current, $has_api_key, $course_id );
 						} elseif ( 'recursos' === $active_tab ) {
@@ -562,6 +570,208 @@ class Cap_IA_Admin_Page {
 		</div>
 
 		<script type="application/json" id="cap-courses-initial-data"><?php echo wp_json_encode( $catalog, JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
+		<?php
+	}
+
+	/**
+	 * Render Submodule: Estudiantes Inscritos (Directorio + Progreso + Perfil + Exportación CSV).
+	 */
+	private static function render_estudiantes_tab( $current, $preselected_course_id = 0 ) {
+		$kpis         = Cap_IA_Students_Directory::get_global_kpis();
+		$courses_opts = Cap_IA_Students_Directory::get_courses_filter_options();
+		$initial_list = Cap_IA_Students_Directory::query_enrollments(
+			array(
+				'course_id' => $preselected_course_id,
+				'page'      => 1,
+				'per_page'  => 15,
+				'sort'      => 'recent',
+			)
+		);
+		$export_base  = wp_nonce_url(
+			admin_url( 'admin-post.php?action=cap_ia_export_students_csv' ),
+			'cap_ia_export_students_csv'
+		);
+		$initial_data = array(
+			'mode'        => 'enrollments',
+			'course_id'   => (int) $preselected_course_id,
+			'kpis'        => $kpis,
+			'result'      => $initial_list,
+			'export_base' => $export_base,
+		);
+		?>
+		<div class="cap-cb-page-head">
+			<div>
+				<h2><?php echo esc_html( $current['title'] ); ?></h2>
+				<p class="cap-cb-page-sub"><?php echo esc_html( $current['subtitle'] ); ?></p>
+			</div>
+			<div class="cap-cb-head-actions">
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=cursos' ) ); ?>" class="cap-cb-btn cap-cb-btn-outline">
+					Ver Cursos
+				</a>
+			</div>
+		</div>
+
+		<!-- KPI Strip -->
+		<div class="cap-cat-kpi-grid">
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-indigo">
+					<span class="dashicons dashicons-groups"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Estudiantes únicos</span>
+					<strong class="cap-cat-kpi-value" id="cap-stu-kpi-unique"><?php echo esc_html( number_format_i18n( $kpis['unique_students'] ) ); ?></strong>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-cyan">
+					<span class="dashicons dashicons-welcome-learn-more"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Inscripciones totales</span>
+					<strong class="cap-cat-kpi-value is-cyan" id="cap-stu-kpi-enrollments"><?php echo esc_html( number_format_i18n( $kpis['total_enrollments'] ) ); ?></strong>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-amber">
+					<span class="dashicons dashicons-clock"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">En progreso / Inscritos</span>
+					<strong class="cap-cat-kpi-value is-amber" id="cap-stu-kpi-progress"><?php echo esc_html( number_format_i18n( $kpis['in_progress'] ) ); ?></strong>
+				</div>
+			</div>
+			<div class="cap-cat-kpi-card">
+				<div class="cap-cat-kpi-icon is-emerald">
+					<span class="dashicons dashicons-awards"></span>
+				</div>
+				<div>
+					<span class="cap-cat-kpi-label">Completados / Aprobados</span>
+					<strong class="cap-cat-kpi-value is-emerald" id="cap-stu-kpi-completed"><?php echo esc_html( number_format_i18n( $kpis['completed'] ) ); ?></strong>
+				</div>
+			</div>
+		</div>
+
+		<!-- Filter Bar -->
+		<section class="cap-cb-card cap-cat-filter-card" id="cap-students-directory-root">
+			<div class="cap-cat-filters cap-stu-filters">
+				<div class="cap-cat-filter-field cap-cat-search-field">
+					<label for="cap-stu-search">Buscar estudiante o curso</label>
+					<div class="cap-cat-input-wrap">
+						<span class="dashicons dashicons-search"></span>
+						<input type="text" id="cap-stu-search" placeholder="Nombre, correo, usuario o curso..." autocomplete="off">
+					</div>
+				</div>
+
+				<div class="cap-cat-filter-field">
+					<label for="cap-stu-course">Curso de LearnPress</label>
+					<select id="cap-stu-course">
+						<option value="0">Todos los cursos</option>
+						<?php foreach ( $courses_opts as $opt ) : ?>
+							<option value="<?php echo esc_attr( (string) $opt['id'] ); ?>" <?php selected( $preselected_course_id, $opt['id'] ); ?>>
+								<?php echo esc_html( $opt['title'] ); ?>
+							</option>
+						<?php endforeach; ?>
+					</select>
+				</div>
+
+				<div class="cap-cat-filter-field">
+					<label for="cap-stu-status">Estado</label>
+					<select id="cap-stu-status">
+						<option value="all">Todos</option>
+						<option value="in_progress">En progreso / Inscrito</option>
+						<option value="completed">Completado / Aprobado</option>
+						<option value="passed">Aprobado</option>
+						<option value="failed">Reprobado</option>
+					</select>
+				</div>
+
+				<div class="cap-cat-filter-action">
+					<button type="button" id="cap-stu-reset" class="cap-cb-btn cap-cb-btn-outline cap-cat-reset-btn">
+						<span class="dashicons dashicons-image-rotate"></span>
+						Limpiar
+					</button>
+				</div>
+			</div>
+		</section>
+
+		<div id="cap-stu-toast" class="cap-cb-alert" hidden></div>
+
+		<!-- Main Directory Card -->
+		<section class="cap-cb-card cap-cat-main-card">
+			<div class="cap-cat-toolbar">
+				<div class="cap-cat-toolbar-left">
+					<h3>Listado de Estudiantes</h3>
+					<span class="cap-cat-count-pill" id="cap-stu-count-pill">
+						<?php echo esc_html( sprintf( '%d registros', (int) $initial_list['total'] ) ); ?>
+					</span>
+				</div>
+
+				<div class="cap-cat-toolbar-right">
+					<div class="cap-cat-view-switch" role="group" aria-label="Modo de agrupación">
+						<button type="button" class="cap-stu-mode-btn is-active" data-mode="enrollments" title="Ver cada inscripción por curso">
+							<span class="dashicons dashicons-list-view"></span>
+							<span>Por inscripciones</span>
+						</button>
+						<button type="button" class="cap-stu-mode-btn" data-mode="grouped" title="Agrupar por estudiante único">
+							<span class="dashicons dashicons-admin-users"></span>
+							<span>Por estudiante</span>
+						</button>
+					</div>
+
+					<a href="<?php echo esc_url( $export_base ); ?>" id="cap-stu-export" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" title="Exportar resultados filtrados a CSV">
+						<span class="dashicons dashicons-upload"></span>
+						Exportar CSV
+					</a>
+
+					<button type="button" id="cap-stu-refresh" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm cap-cat-icon-only" title="Recargar estudiantes">
+						<span class="dashicons dashicons-update"></span>
+					</button>
+				</div>
+			</div>
+
+			<div class="cap-cat-subbar">
+				<div class="cap-cat-perpage">
+					<span>Mostrar</span>
+					<select id="cap-stu-perpage" aria-label="Registros por página">
+						<option value="15" selected>15</option>
+						<option value="25">25</option>
+						<option value="50">50</option>
+						<option value="100">100</option>
+					</select>
+					<span>registros</span>
+				</div>
+
+				<div class="cap-cat-sort-wrap">
+					<label for="cap-stu-sort">Ordenar por:</label>
+					<select id="cap-stu-sort">
+						<option value="recent">Inscripción más reciente</option>
+						<option value="name_asc">Nombre (A–Z)</option>
+						<option value="course_asc">Curso (A–Z)</option>
+						<option value="oldest">Más antiguos</option>
+					</select>
+				</div>
+			</div>
+
+			<div id="cap-stu-table-host" class="cap-cat-view-host"></div>
+
+			<div class="cap-cat-footer">
+				<div class="cap-cat-footer-info" id="cap-stu-footer-info"></div>
+				<div class="cap-cat-pagination" id="cap-stu-pagination"></div>
+			</div>
+		</section>
+
+		<!-- Student Profile & Courses Modal -->
+		<div id="cap-stu-modal" class="cap-cat-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cap-stu-modal-title">
+			<div class="cap-cat-modal-backdrop" data-close-stu-modal="1"></div>
+			<div class="cap-cat-modal-dialog">
+				<button type="button" class="cap-cat-modal-close" data-close-stu-modal="1" aria-label="Cerrar detalle del estudiante">
+					<span class="dashicons dashicons-no-alt"></span>
+				</button>
+				<div id="cap-stu-modal-body" class="cap-cat-modal-body"></div>
+			</div>
+		</div>
+
+		<script type="application/json" id="cap-students-initial-data"><?php echo wp_json_encode( $initial_data, JSON_HEX_TAG | JSON_HEX_AMP ); ?></script>
 		<?php
 	}
 
