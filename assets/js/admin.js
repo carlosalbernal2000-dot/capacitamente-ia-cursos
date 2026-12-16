@@ -1951,6 +1951,18 @@
 		var modal = document.getElementById('cap-cat-modal');
 		var modalBody = document.getElementById('cap-cat-modal-body');
 
+		var selectPageCb = document.getElementById('cap-cat-select-page');
+		var bulkBar = document.getElementById('cap-cat-bulk-bar');
+		var bulkCount = document.getElementById('cap-cat-bulk-count');
+		var bulkClearBtn = document.getElementById('cap-cat-bulk-clear');
+		var bulkDeleteBtn = document.getElementById('cap-cat-bulk-delete');
+		var delModal = document.getElementById('cap-cat-delete-modal');
+		var delSubtitle = document.getElementById('cap-cat-del-subtitle');
+		var delWarning = document.getElementById('cap-cat-del-warning');
+		var delList = document.getElementById('cap-cat-del-list');
+		var delPermanentCb = document.getElementById('cap-cat-del-permanent');
+		var delConfirmBtn = document.getElementById('cap-cat-del-confirm');
+
 		var savedView = 'list';
 		try {
 			var pref = window.localStorage.getItem('cap_ia_courses_view');
@@ -1967,8 +1979,46 @@
 			sort: 'modified_desc',
 			perPage: 10,
 			page: 1,
+			selectedIds: [],
+			currentPageItems: [],
+			pendingDeleteIds: [],
 			toastTimer: null
 		};
+
+		function isSelected(id) {
+			return state.selectedIds.indexOf(parseInt(id, 10)) !== -1;
+		}
+
+		function setSelected(id, checked) {
+			var num = parseInt(id, 10);
+			if (!num) return;
+			var idx = state.selectedIds.indexOf(num);
+			if (checked && idx === -1) state.selectedIds.push(num);
+			else if (!checked && idx !== -1) state.selectedIds.splice(idx, 1);
+		}
+
+		function syncSelectionUI() {
+			var count = state.selectedIds.length;
+			if (bulkBar) bulkBar.hidden = count === 0;
+			if (bulkCount) {
+				bulkCount.textContent = count === 1 ? '1 curso seleccionado' : (count + ' cursos seleccionados');
+			}
+			if (bulkDeleteBtn) {
+				bulkDeleteBtn.innerHTML = '<span class="dashicons dashicons-trash"></span><span>Eliminar seleccionados (' + count + ')</span>';
+			}
+
+			var deletablePage = state.currentPageItems.filter(function (c) { return c.can_delete !== false; });
+			var allPageChecked = deletablePage.length > 0 && deletablePage.every(function (c) { return isSelected(c.id); });
+			if (selectPageCb) {
+				selectPageCb.checked = allPageChecked;
+				selectPageCb.indeterminate = !allPageChecked && deletablePage.some(function (c) { return isSelected(c.id); });
+			}
+			var theadCb = document.getElementById('cap-cat-thead-check');
+			if (theadCb) {
+				theadCb.checked = allPageChecked;
+				theadCb.indeterminate = !allPageChecked && deletablePage.some(function (c) { return isSelected(c.id); });
+			}
+		}
 
 		function showToast(type, message) {
 			if (!toastBox) return;
@@ -2081,8 +2131,15 @@
 		function renderListView(items) {
 			var rowsHtml = items.map(function (c) {
 				var subCounts = (c.lessons || 0) + ' lec · ' + (c.quizzes || 0) + ' quiz';
+				var sel = isSelected(c.id);
+				var canDel = c.can_delete !== false;
 				return '' +
-					'<tr data-course-id="' + escapeHtml(c.id) + '">' +
+					'<tr data-course-id="' + escapeHtml(c.id) + '" class="' + (sel ? 'is-selected' : '') + '">' +
+						'<td class="cap-cat-check-col">' +
+							(canDel
+								? '<input type="checkbox" class="cap-cat-check cap-cat-row-check" data-check-id="' + escapeHtml(c.id) + '"' + (sel ? ' checked' : '') + ' aria-label="Seleccionar curso">'
+								: '') +
+						'</td>' +
 						'<td>' +
 							'<div class="cap-cat-thumb" data-preview-id="' + escapeHtml(c.id) + '" title="Vista rápida del curso">' +
 								renderThumbHtml(c, false) +
@@ -2126,6 +2183,9 @@
 								'<a href="' + escapeHtml(c.view_url) + '" class="cap-cat-act-btn is-ext" target="_blank" rel="noopener" title="Abrir curso en la web">' +
 									'<span class="dashicons dashicons-external"></span>' +
 								'</a>' +
+								(canDel
+									? '<button type="button" class="cap-cat-act-btn is-del" data-delete-id="' + escapeHtml(c.id) + '" title="Eliminar curso"><span class="dashicons dashicons-trash"></span></button>'
+									: '') +
 							'</div>' +
 						'</td>' +
 					'</tr>';
@@ -2136,6 +2196,7 @@
 					'<table class="cap-cat-table">' +
 						'<thead>' +
 							'<tr>' +
+								'<th class="cap-cat-check-col"><input type="checkbox" id="cap-cat-thead-check" class="cap-cat-check" aria-label="Seleccionar todos"></th>' +
 								'<th>Portada</th>' +
 								'<th class="is-sortable" data-sort="title_asc">Curso ↕</th>' +
 								'<th>Nivel</th>' +
@@ -2154,14 +2215,19 @@
 		function renderGridView(items) {
 			var cardsHtml = items.map(function (c) {
 				var isPub = c.status === 'publish';
+				var sel = isSelected(c.id);
+				var canDel = c.can_delete !== false;
 				return '' +
-					'<article class="cap-cat-card" data-course-id="' + escapeHtml(c.id) + '">' +
+					'<article class="cap-cat-card' + (sel ? ' is-selected' : '') + '" data-course-id="' + escapeHtml(c.id) + '">' +
 						'<div class="cap-cat-card-cover" data-preview-id="' + escapeHtml(c.id) + '" title="Ver detalle y temario">' +
 							renderThumbHtml(c, true) +
 							'<div class="cap-cat-cover-badges">' +
 								'<span class="cap-cat-level-pill ' + levelBadgeClass(c.level_key) + '">' + escapeHtml(c.level_label) + '</span>' +
 								'<span class="cap-cat-cover-status ' + (isPub ? 'is-publish' : 'is-draft') + '">' + escapeHtml(isPub ? 'Publicado' : c.status_label) + '</span>' +
 							'</div>' +
+							(canDel
+								? '<label class="cap-cat-card-check" data-no-preview="1"><input type="checkbox" class="cap-cat-check cap-cat-row-check" data-check-id="' + escapeHtml(c.id) + '"' + (sel ? ' checked' : '') + '><span>Seleccionar</span></label>'
+								: '') +
 							'<span class="cap-cat-cover-price ' + (c.is_free ? 'is-free' : '') + '">' + escapeHtml(c.price) + '</span>' +
 						'</div>' +
 						'<div class="cap-cat-card-body">' +
@@ -2193,6 +2259,9 @@
 								'<a href="' + escapeHtml(c.view_url) + '" class="cap-cat-act-btn is-ext" target="_blank" rel="noopener" title="Abrir curso en la web">' +
 									'<span class="dashicons dashicons-external"></span>' +
 								'</a>' +
+								(canDel
+									? '<button type="button" class="cap-cat-act-btn is-del" data-delete-id="' + escapeHtml(c.id) + '" title="Eliminar curso"><span class="dashicons dashicons-trash"></span></button>'
+									: '') +
 							'</div>' +
 						'</div>' +
 					'</article>';
@@ -2250,6 +2319,7 @@
 			var startIdx = (state.page - 1) * perPage;
 			var endIdx = Math.min(total, startIdx + perPage);
 			var pageItems = filtered.slice(startIdx, endIdx);
+			state.currentPageItems = pageItems;
 
 			if (countPill) {
 				countPill.textContent = total === 1 ? '1 curso' : total + ' cursos';
@@ -2269,6 +2339,7 @@
 			}
 
 			renderPagination(total, totalPages, startIdx, endIdx);
+			syncSelectionUI();
 		}
 
 		function findCourseById(id) {
@@ -2639,7 +2710,146 @@
 			});
 		}
 
+		function openDeleteModal(ids) {
+			if (!delModal || !delList) return;
+			var validCourses = [];
+			var totalStu = 0;
+			ids.forEach(function (id) {
+				var c = findCourseById(id);
+				if (c && c.can_delete !== false) {
+					validCourses.push(c);
+					totalStu += (parseInt(c.students, 10) || 0);
+				}
+			});
+			if (!validCourses.length) return;
+
+			state.pendingDeleteIds = validCourses.map(function (c) { return parseInt(c.id, 10); });
+			if (delPermanentCb) delPermanentCb.checked = false;
+
+			if (delSubtitle) {
+				delSubtitle.textContent = validCourses.length === 1
+					? 'Estás a punto de eliminar 1 curso de LearnPress'
+					: ('Estás a punto de eliminar ' + validCourses.length + ' cursos de LearnPress');
+			}
+
+			if (delWarning) {
+				if (totalStu > 0) {
+					delWarning.hidden = false;
+					delWarning.innerHTML = '<strong>Atención:</strong> Los cursos seleccionados acumulan <strong>' + escapeHtml(totalStu) + ' estudiantes inscritos</strong>. Recomendamos dejarlos en papelera (sin marcar borrado permanente) por seguridad.';
+				} else {
+					delWarning.hidden = true;
+				}
+			}
+
+			delList.innerHTML = validCourses.map(function (c) {
+				return '<li>' +
+					'<span><strong>' + escapeHtml(c.title) + '</strong> <small class="cap-cb-muted">(#' + escapeHtml(c.id) + ')</small></span>' +
+					'<span class="cap-cat-price-chip ' + (c.status === 'publish' ? 'is-free' : 'is-paid') + '">' + escapeHtml(c.status_label) + '</span>' +
+				'</li>';
+			}).join('');
+
+			if (delConfirmBtn) {
+				delConfirmBtn.disabled = false;
+				delConfirmBtn.innerHTML = '<span class="dashicons dashicons-trash"></span><span>Eliminar (' + validCourses.length + ')</span>';
+			}
+
+			delModal.hidden = false;
+			delModal.setAttribute('aria-hidden', 'false');
+		}
+
+		function closeDeleteModal() {
+			if (!delModal) return;
+			delModal.hidden = true;
+			delModal.setAttribute('aria-hidden', 'true');
+			state.pendingDeleteIds = [];
+		}
+
+		function executeDeleteCourses() {
+			if (!state.pendingDeleteIds.length || !window.capIaAdmin) return;
+			var permanent = !!(delPermanentCb && delPermanentCb.checked);
+			if (delConfirmBtn) {
+				delConfirmBtn.disabled = true;
+				delConfirmBtn.textContent = 'Eliminando...';
+			}
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_delete_courses');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('course_ids', state.pendingDeleteIds.join(','));
+			fd.append('permanent', permanent ? '1' : '0');
+
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) {
+						showToast('error', '<strong>Error:</strong> ' + escapeHtml((json && json.data && json.data.message) || 'No se pudieron eliminar los cursos.'));
+						return;
+					}
+					var deleted = (json.data.deleted_ids || []).map(function (n) { return parseInt(n, 10); });
+					state.courses = state.courses.filter(function (c) {
+						return deleted.indexOf(parseInt(c.id, 10)) === -1;
+					});
+					state.selectedIds = state.selectedIds.filter(function (id) {
+						return deleted.indexOf(id) === -1;
+					});
+					closeDeleteModal();
+					updateKPIs();
+					render();
+					showToast('success', '<strong>✓ ' + escapeHtml(json.data.message) + '</strong>');
+				})
+				.catch(function () {
+					showToast('error', '<strong>Error de red:</strong> No se pudo completar la eliminación.');
+				})
+				.finally(function () {
+					if (delConfirmBtn) delConfirmBtn.disabled = false;
+				});
+		}
+
+		if (selectPageCb) {
+			selectPageCb.addEventListener('change', function () {
+				var checked = selectPageCb.checked;
+				state.currentPageItems.forEach(function (c) {
+					if (c.can_delete !== false) setSelected(c.id, checked);
+				});
+				render();
+			});
+		}
+		if (bulkClearBtn) {
+			bulkClearBtn.addEventListener('click', function () {
+				state.selectedIds = [];
+				render();
+			});
+		}
+		if (bulkDeleteBtn) {
+			bulkDeleteBtn.addEventListener('click', function () {
+				if (state.selectedIds.length) openDeleteModal(state.selectedIds.slice());
+			});
+		}
+		if (delConfirmBtn) {
+			delConfirmBtn.addEventListener('click', executeDeleteCourses);
+		}
+		if (delModal) {
+			delModal.addEventListener('click', function (e) {
+				if (e.target && e.target.closest('[data-close-del-modal="1"]')) {
+					closeDeleteModal();
+				}
+			});
+			document.addEventListener('keydown', function (e) {
+				if (e.key === 'Escape' && !delModal.hidden) closeDeleteModal();
+			});
+		}
+
 		viewHost.addEventListener('click', function (e) {
+			if (e.target.closest('[data-no-preview="1"]') || e.target.closest('.cap-cat-row-check') || e.target.closest('#cap-cat-thead-check')) {
+				return;
+			}
+
+			var delTrigger = e.target.closest('[data-delete-id]');
+			if (delTrigger) {
+				openDeleteModal([parseInt(delTrigger.getAttribute('data-delete-id'), 10)]);
+				return;
+			}
+
 			var sortTh = e.target.closest('th[data-sort]');
 			if (sortTh) {
 				state.sort = sortTh.getAttribute('data-sort');
@@ -2662,7 +2872,24 @@
 		});
 
 		viewHost.addEventListener('change', function (e) {
-			if (e.target && e.target.classList && e.target.classList.contains('cap-cat-status-toggle')) {
+			if (!e.target) return;
+			if (e.target.id === 'cap-cat-thead-check') {
+				var checkedAll = e.target.checked;
+				state.currentPageItems.forEach(function (c) {
+					if (c.can_delete !== false) setSelected(c.id, checkedAll);
+				});
+				render();
+				return;
+			}
+			if (e.target.classList && e.target.classList.contains('cap-cat-row-check')) {
+				var cid = parseInt(e.target.getAttribute('data-check-id'), 10);
+				setSelected(cid, e.target.checked);
+				var rowEl = e.target.closest('tr, .cap-cat-card');
+				if (rowEl) rowEl.classList.toggle('is-selected', e.target.checked);
+				syncSelectionUI();
+				return;
+			}
+			if (e.target.classList && e.target.classList.contains('cap-cat-status-toggle')) {
 				handleStatusToggle(e.target);
 			}
 		});

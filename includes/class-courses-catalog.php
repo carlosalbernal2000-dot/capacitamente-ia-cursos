@@ -16,6 +16,7 @@ class Cap_IA_Courses_Catalog {
 	public static function init() {
 		add_action( 'wp_ajax_cap_ia_list_courses', array( __CLASS__, 'handle_ajax_list' ) );
 		add_action( 'wp_ajax_cap_ia_toggle_course_status', array( __CLASS__, 'handle_ajax_toggle_status' ) );
+		add_action( 'wp_ajax_cap_ia_delete_courses', array( __CLASS__, 'handle_ajax_delete_courses' ) );
 		add_action( 'admin_post_cap_ia_export_courses_csv', array( __CLASS__, 'handle_export_csv' ) );
 	}
 
@@ -210,6 +211,7 @@ class Cap_IA_Courses_Catalog {
 				'schedule_state' => (string) $schedule_info['state'],
 				'schedule_label' => (string) $schedule_info['label'],
 				'can_edit'       => current_user_can( 'edit_post', $cid ),
+				'can_delete'     => current_user_can( 'delete_post', $cid ),
 				'modified_ts'    => (int) strtotime( (string) $p->post_modified ),
 				'modified_label' => mysql2date( 'd/m/Y H:i', (string) $p->post_modified ),
 				'view_url'       => (string) $view_url,
@@ -410,6 +412,96 @@ class Cap_IA_Courses_Catalog {
 				'message'      => 'publish' === $new_status
 					? 'Curso publicado correctamente.'
 					: 'Curso pasado a borrador correctamente.',
+			)
+		);
+	}
+
+	/**
+	 * AJAX: Delete (trash or permanently remove) one or multiple selected LearnPress courses.
+	 */
+	public static function handle_ajax_delete_courses() {
+		if ( ! cap_ia_user_can_access() ) {
+			wp_send_json_error( array( 'message' => 'No tienes permisos para eliminar cursos.' ), 403 );
+		}
+
+		check_ajax_referer( 'cap_ia_ajax_nonce', 'nonce' );
+
+		$raw_ids   = isset( $_POST['course_ids'] ) ? sanitize_text_field( wp_unslash( $_POST['course_ids'] ) ) : '';
+		$permanent = ! empty( $_POST['permanent'] );
+
+		$ids = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'absint', explode( ',', $raw_ids ) )
+				)
+			)
+		);
+
+		if ( empty( $ids ) ) {
+			wp_send_json_error( array( 'message' => 'No seleccionaste ningún curso para eliminar.' ), 400 );
+		}
+
+		global $wpdb;
+		$tbl_sections      = $wpdb->prefix . 'learnpress_sections';
+		$tbl_section_items = $wpdb->prefix . 'learnpress_section_items';
+		$has_sections_tbl  = ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $tbl_sections ) ) === $tbl_sections );
+		$has_items_tbl     = ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $tbl_section_items ) ) === $tbl_section_items );
+
+		$deleted_ids = array();
+		$failed_cnt  = 0;
+
+		foreach ( $ids as $cid ) {
+			if ( 'lp_course' !== get_post_type( $cid ) || ! current_user_can( 'delete_post', $cid ) ) {
+				$failed_cnt++;
+				continue;
+			}
+
+			if ( $permanent ) {
+				if ( $has_sections_tbl ) {
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					$sec_ids = $wpdb->get_col(
+						$wpdb->prepare(
+							"SELECT section_id FROM {$tbl_sections} WHERE section_course_id = %d",
+							$cid
+						)
+					);
+					if ( ! empty( $sec_ids ) ) {
+						$sec_sql = implode( ',', array_map( 'absint', $sec_ids ) );
+						if ( $has_items_tbl ) {
+							// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+							$wpdb->query( "DELETE FROM {$tbl_section_items} WHERE section_id IN ({$sec_sql})" );
+						}
+						// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+						$wpdb->query( "DELETE FROM {$tbl_sections} WHERE section_id IN ({$sec_sql})" );
+					}
+				}
+				$res = wp_delete_post( $cid, true );
+			} else {
+				$res = wp_trash_post( $cid );
+			}
+
+			if ( $res ) {
+				$deleted_ids[] = $cid;
+			} else {
+				$failed_cnt++;
+			}
+		}
+
+		if ( empty( $deleted_ids ) ) {
+			wp_send_json_error( array( 'message' => 'No se pudo eliminar ningún curso (verifica tus permisos).' ), 403 );
+		}
+
+		$cnt = count( $deleted_ids );
+		$msg = $permanent
+			? ( 1 === $cnt ? '1 curso eliminado permanentemente.' : sprintf( '%d cursos eliminados permanentemente.', $cnt ) )
+			: ( 1 === $cnt ? '1 curso enviado a la papelera y retirado del sitio.' : sprintf( '%d cursos enviados a la papelera y retirados del sitio.', $cnt ) );
+
+		wp_send_json_success(
+			array(
+				'deleted_ids' => $deleted_ids,
+				'failed'      => $failed_cnt,
+				'permanent'   => $permanent,
+				'message'     => $msg,
 			)
 		);
 	}

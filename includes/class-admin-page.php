@@ -674,6 +674,11 @@ class Cap_IA_Admin_Page {
 
 			<div class="cap-cat-subbar">
 				<div class="cap-cat-perpage">
+					<label class="cap-cat-selectall-inline" title="Seleccionar todos los cursos visibles en esta página">
+						<input type="checkbox" id="cap-cat-select-page">
+						<span>Seleccionar visibles</span>
+					</label>
+					<span style="color:#cbd5e1;">|</span>
 					<span>Mostrar</span>
 					<select id="cap-cat-perpage" aria-label="Registros por página">
 						<option value="10" selected>10</option>
@@ -696,6 +701,20 @@ class Cap_IA_Admin_Page {
 				</div>
 			</div>
 
+			<!-- Bulk Selection Action Bar (shown when 1+ courses are checked) -->
+			<div class="cap-cat-bulk-bar" id="cap-cat-bulk-bar" hidden>
+				<div class="cap-cat-bulk-left">
+					<span class="cap-cat-bulk-count" id="cap-cat-bulk-count">0 cursos seleccionados</span>
+					<button type="button" class="cap-cat-bulk-clear" id="cap-cat-bulk-clear">Limpiar selección</button>
+				</div>
+				<div class="cap-cat-bulk-right">
+					<button type="button" class="cap-cb-btn cap-cat-btn-danger cap-cb-btn-sm" id="cap-cat-bulk-delete">
+						<span class="dashicons dashicons-trash"></span>
+						<span>Eliminar seleccionados</span>
+					</button>
+				</div>
+			</div>
+
 			<!-- Dynamic Table / Grid Host -->
 			<div id="cap-cat-view-host" class="cap-cat-view-host"></div>
 
@@ -714,6 +733,38 @@ class Cap_IA_Admin_Page {
 					<span class="dashicons dashicons-no-alt"></span>
 				</button>
 				<div id="cap-cat-modal-body" class="cap-cat-modal-body"></div>
+			</div>
+		</div>
+
+		<!-- Delete Courses Confirmation Modal -->
+		<div id="cap-cat-delete-modal" class="cap-cat-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cap-cat-del-title">
+			<div class="cap-cat-modal-backdrop" data-close-del-modal="1"></div>
+			<div class="cap-cat-modal-dialog" style="max-width:540px;">
+				<button type="button" class="cap-cat-modal-close" data-close-del-modal="1" aria-label="Cerrar">
+					<span class="dashicons dashicons-no-alt"></span>
+				</button>
+				<div class="cap-cat-del-hero">
+					<div class="cap-stu-avatar is-lg" style="background:rgba(255,255,255,0.2);"><span class="dashicons dashicons-trash"></span></div>
+					<div>
+						<h3 id="cap-cat-del-title">Confirmar eliminación de cursos</h3>
+						<div class="cap-stu-modal-hero-meta" id="cap-cat-del-subtitle">Revisa los cursos seleccionados antes de continuar</div>
+					</div>
+				</div>
+				<div class="cap-cat-modal-content">
+					<div id="cap-cat-del-warning" class="cap-cb-alert is-warning" hidden></div>
+					<ul id="cap-cat-del-list" class="cap-cat-del-list"></ul>
+					<label class="cap-cb-check-label" style="margin:12px 0 4px;">
+						<input type="checkbox" id="cap-cat-del-permanent" value="1">
+						<span>Eliminar permanentemente (irreversible). Si lo dejas sin marcar, se enviarán a la papelera de WordPress.</span>
+					</label>
+					<div class="cap-cat-modal-actions">
+						<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-close-del-modal="1">Cancelar</button>
+						<button type="button" class="cap-cb-btn cap-cat-btn-danger cap-cb-btn-sm" id="cap-cat-del-confirm">
+							<span class="dashicons dashicons-trash"></span>
+							<span>Eliminar ahora</span>
+						</button>
+					</div>
+				</div>
 			</div>
 		</div>
 

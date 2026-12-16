@@ -2847,6 +2847,156 @@
 .cap-cat-sched-pill.is-upcoming { background: #eff6ff; color: #1d4ed8; }
 .cap-cat-sched-pill.is-expired { background: #fef2f2; color: #b91c1c; }
 
+/* V0.6.3: Checklist Selection & Bulk Delete Bar in Ver Cursos */
+.cap-cat-selectall-inline {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 600;
+	color: #334155;
+	cursor: pointer;
+	user-select: none;
+}
+
+.cap-cat-bulk-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+	padding: 11px 22px;
+	background: linear-gradient(90deg, #eef2ff 0%, #fef2f2 100%);
+	border-bottom: 1px solid #dbe2f6;
+}
+
+.cap-cat-bulk-bar[hidden] {
+	display: none;
+}
+
+.cap-cat-bulk-left {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.cap-cat-bulk-count {
+	font-size: 13px;
+	font-weight: 700;
+	color: #3730a3;
+}
+
+.cap-cat-bulk-clear {
+	border: none;
+	background: none;
+	color: #4f46e5;
+	font-size: 12.5px;
+	font-weight: 600;
+	cursor: pointer;
+	text-decoration: underline;
+	padding: 0;
+}
+
+.cap-cat-btn-danger {
+	background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%) !important;
+	color: #ffffff !important;
+	border: 1px solid #dc2626 !important;
+	box-shadow: 0 3px 10px rgba(220, 38, 38, 0.25);
+}
+
+.cap-cat-btn-danger:hover:not(:disabled) {
+	filter: brightness(1.06);
+}
+
+.cap-cat-check-col {
+	width: 36px;
+	text-align: center !important;
+}
+
+.cap-cat-check {
+	width: 17px !important;
+	height: 17px !important;
+	cursor: pointer;
+	accent-color: #5b5ce6;
+}
+
+.cap-cat-table tbody tr.is-selected {
+	background: #eef2ff !important;
+}
+
+.cap-cat-card.is-selected {
+	border-color: #5b5ce6;
+	box-shadow: 0 0 0 2px rgba(91, 92, 230, 0.26), 0 10px 24px rgba(79, 70, 229, 0.12);
+}
+
+.cap-cat-card-check {
+	position: absolute;
+	bottom: 10px;
+	left: 10px;
+	z-index: 3;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	background: rgba(255, 255, 255, 0.95);
+	padding: 4px 8px;
+	border-radius: 8px;
+	box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+	font-size: 11px;
+	font-weight: 700;
+	color: #334155;
+	cursor: pointer;
+}
+
+.cap-cat-act-btn.is-del {
+	background: #fff1f2;
+	color: #dc2626 !important;
+	border: 1px solid #fecdd3;
+}
+
+.cap-cat-act-btn.is-del:hover {
+	background: #fee2e2;
+}
+
+.cap-cat-del-hero {
+	background: linear-gradient(135deg, #b91c1c 0%, #ef4444 100%);
+	color: #ffffff;
+	padding: 20px 24px;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.cap-cat-del-hero h3 {
+	margin: 0 0 3px;
+	font-size: 17px;
+	font-weight: 800;
+	color: #ffffff;
+}
+
+.cap-cat-del-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	max-height: 210px;
+	overflow-y: auto;
+	border: 1px solid #e6e8f0;
+	border-radius: 10px;
+}
+
+.cap-cat-del-list li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 9px 13px;
+	border-bottom: 1px solid #f1f3f8;
+	font-size: 13px;
+	color: #1e293b;
+}
+
+.cap-cat-del-list li:last-child {
+	border-bottom: none;
+}
+
 @media (max-width: 960px) {
 	.cap-qtype-grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
