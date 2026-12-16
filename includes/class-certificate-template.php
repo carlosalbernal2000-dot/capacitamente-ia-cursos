@@ -50,6 +50,7 @@ class Cap_IA_Certificate_Template {
 			$site_name
 		);
 		$logo_url  = CAP_IA_PLUGIN_URL . 'assets/img/logo-capacitamente.png';
+		$qr_js_url = CAP_IA_PLUGIN_URL . 'assets/js/qrcode.min.js?ver=' . rawurlencode( CAP_IA_VERSION );
 		?>
 <!DOCTYPE html>
 <html lang="es">
@@ -474,13 +475,17 @@ class Cap_IA_Certificate_Template {
 			border-radius: 999px;
 		}
 
-		/* Signatures & Seal Footer */
+		/* Signatures, Seal & QR Footer (5-track grid keeps center seal 100% geometrically centered) */
 		.cert-footer {
 			display: grid;
-			grid-template-columns: 1fr auto 1fr;
+			grid-template-columns: 92px 1fr auto 1fr 92px;
 			align-items: end;
-			gap: 20px;
+			gap: 14px;
 			margin-top: 6px;
+		}
+
+		.cert-footer-spacer {
+			width: 92px;
 		}
 
 		.cert-sig-block {
@@ -491,12 +496,12 @@ class Cap_IA_Certificate_Template {
 
 		.cert-sig-svg {
 			height: 36px;
-			width: 150px;
+			width: 144px;
 			margin-bottom: -4px;
 		}
 
 		.cert-sig-line {
-			width: 210px;
+			width: 185px;
 			max-width: 100%;
 			height: 1.2px;
 			background: var(--navy);
@@ -539,6 +544,44 @@ class Cap_IA_Certificate_Template {
 			border: 1px dashed #9fb3d4;
 			padding: 3px 10px;
 			border-radius: 5px;
+		}
+
+		/* Verification QR Card */
+		.cert-qr-card {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			padding: 6px 6px 5px;
+			background: #ffffff;
+			border: 1px solid rgba(200, 159, 70, 0.55);
+			border-radius: 8px;
+			box-shadow: 0 4px 12px rgba(11, 34, 73, 0.08);
+		}
+
+		.cert-qr-box {
+			width: 68px;
+			height: 68px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			background: #ffffff;
+		}
+
+		.cert-qr-box svg {
+			width: 68px;
+			height: 68px;
+			display: block;
+		}
+
+		.cert-qr-label {
+			font-size: 7.5px;
+			font-weight: 800;
+			letter-spacing: 0.1em;
+			text-transform: uppercase;
+			color: var(--navy);
+			margin-top: 4px;
+			white-space: nowrap;
 		}
 
 		/* Revoked Watermark Stamp */
@@ -637,7 +680,8 @@ class Cap_IA_Certificate_Template {
 			.cert-course-title { font-size: 17px; }
 			.cert-meta-strip { grid-template-columns: 1fr; }
 			.cert-meta-col + .cert-meta-col { border-left: none; border-top: 1px solid #dbe4f2; padding-top: 8px; }
-			.cert-footer { grid-template-columns: 1fr; gap: 18px; }
+			.cert-footer { grid-template-columns: 1fr; gap: 18px; justify-items: center; }
+			.cert-footer-spacer { display: none; }
 		}
 
 		@page {
@@ -815,8 +859,10 @@ class Cap_IA_Certificate_Template {
 						</div>
 					</section>
 
-					<!-- Executive Signatures & Official Gold Seal -->
+					<!-- Executive Signatures, Official Gold Seal & Verification QR -->
 					<footer class="cert-footer">
+						<div class="cert-footer-spacer" aria-hidden="true"></div>
+
 						<div class="cert-sig-block">
 							<svg class="cert-sig-svg" viewBox="0 0 180 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 								<path d="M16 34 C32 10, 44 8, 48 28 C52 38, 66 14, 78 26 C88 35, 102 18, 118 27 C132 34, 148 22, 166 25" stroke="#163a74" stroke-width="1.8" stroke-linecap="round" fill="none"/>
@@ -863,6 +909,11 @@ class Cap_IA_Certificate_Template {
 							<div class="cert-sig-name"><?php echo esc_html( $cert['instructor_name'] ? $cert['instructor_name'] : 'Fundación Capacitamente' ); ?></div>
 							<div class="cert-sig-role">Instructor / Plataforma Educativa</div>
 						</div>
+
+						<div class="cert-qr-card" title="Escanea para verificar autenticidad en fundacioncapacitamente.com">
+							<div class="cert-qr-box" id="cap-cert-qr" data-verify-url="<?php echo esc_attr( $cert['public_url'] ); ?>"></div>
+							<span class="cert-qr-label">Verificar QR</span>
+						</div>
 					</footer>
 
 				</div>
@@ -885,8 +936,22 @@ class Cap_IA_Certificate_Template {
 		</a>
 	</div>
 
+	<script src="<?php echo esc_url( $qr_js_url ); ?>"></script>
 	<script>
 		(function () {
+			var qrHost = document.getElementById('cap-cert-qr');
+			if (qrHost && typeof window.qrcode === 'function') {
+				try {
+					var verifyUrl = qrHost.getAttribute('data-verify-url') || window.location.href;
+					var qr = window.qrcode(0, 'M');
+					qr.addData(verifyUrl);
+					qr.make();
+					var svgMarkup = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
+					svgMarkup = svgMarkup.replace(/fill="black"/gi, 'fill="#0b2249"').replace(/fill="#000000"/gi, 'fill="#0b2249"');
+					qrHost.innerHTML = svgMarkup;
+				} catch (e) { /* fallback silent */ }
+			}
+
 			var btnPdf = document.getElementById('cap-cert-download-pdf');
 			var btnPrint = document.getElementById('cap-cert-print');
 			var btnCopy = document.getElementById('cap-cert-copy-url');
