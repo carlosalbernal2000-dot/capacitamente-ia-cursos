@@ -33,7 +33,7 @@ class Cap_IA_Course_Generator {
 		$num_unidades    = isset( $_POST['num_unidades'] ) ? max( 1, min( 8, absint( $_POST['num_unidades'] ) ) ) : 3;
 		$lecciones_u     = isset( $_POST['lecciones_por_unidad'] ) ? max( 1, min( 5, absint( $_POST['lecciones_por_unidad'] ) ) ) : 2;
 		$con_quiz        = ! empty( $_POST['incluir_evaluacion'] );
-		$quiz_num_pregs  = isset( $_POST['quiz_num_preguntas'] ) ? max( 2, min( 6, absint( $_POST['quiz_num_preguntas'] ) ) ) : 3;
+		$quiz_num_pregs  = isset( $_POST['quiz_num_preguntas'] ) ? max( 1, min( 15, absint( $_POST['quiz_num_preguntas'] ) ) ) : 3;
 		$notas_extra     = isset( $_POST['notas_extra'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notas_extra'] ) ) : '';
 
 		$allowed_q_types = array( 'single_choice', 'true_or_false', 'multi_choice', 'fill_in_blanks', 'sorting_choice', 'matching_blanks' );
@@ -144,7 +144,9 @@ class Cap_IA_Course_Generator {
 			"}";
 
 		$configured_tokens = (int) Cap_IA_Settings::get( 'max_tokens' );
-		$max_tokens        = max( $configured_tokens, 6000 );
+		$estimated_tokens  = $con_quiz ? ( 6000 + ( $num_unidades * $quiz_num_pregs * 190 ) ) : 6000;
+		$max_tokens        = min( 16000, max( $configured_tokens, $estimated_tokens ) );
+		$req_timeout       = ( $con_quiz && ( $num_unidades * $quiz_num_pregs ) > 12 ) ? 180 : 120;
 
 		$result = Cap_IA_Client::generate(
 			$system_prompt,
@@ -152,7 +154,7 @@ class Cap_IA_Course_Generator {
 			array(
 				'json_mode'  => true,
 				'max_tokens' => $max_tokens,
-				'timeout'    => 120,
+				'timeout'    => $req_timeout,
 			)
 		);
 

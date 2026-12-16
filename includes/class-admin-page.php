@@ -387,14 +387,11 @@ class Cap_IA_Admin_Page {
 						</div>
 
 						<div class="cap-cb-field">
-							<label for="cap-quiz-num-preg">Preguntas por evaluación</label>
-							<select id="cap-quiz-num-preg" name="quiz_num_preguntas">
-								<option value="2">2 preguntas</option>
-								<option value="3" selected>3 preguntas (Recomendado)</option>
-								<option value="4">4 preguntas</option>
-								<option value="5">5 preguntas</option>
-								<option value="6">6 preguntas</option>
-							</select>
+							<label for="cap-quiz-num-preg">Preguntas por evaluación (1–15)</label>
+							<div class="cap-cb-inline-pair">
+								<input type="number" id="cap-quiz-num-preg" name="quiz_num_preguntas" min="1" max="15" value="3">
+								<span class="cap-cb-unit-tag">máx. 15</span>
+							</div>
 						</div>
 
 						<div class="cap-cb-field">
@@ -500,12 +497,13 @@ class Cap_IA_Admin_Page {
 					<span class="cap-cb-meta-text" id="cap-review-telemetry"></span>
 				</div>
 				<div class="cap-cb-sticky-actions">
-					<button type="button" class="cap-cb-btn cap-cb-btn-outline" id="cap-btn-approve-all">
-						Aprobar todo
-					</button>
-					<button type="button" class="cap-cb-btn cap-cb-btn-primary" id="cap-btn-save-draft">
+					<button type="button" class="cap-cb-btn cap-cb-btn-outline" id="cap-btn-save-draft">
 						<span class="dashicons dashicons-saved"></span>
-						<span>Guardar como Borrador en LearnPress</span>
+						<span>Publicar aprobados</span>
+					</button>
+					<button type="button" class="cap-cb-btn cap-cb-btn-primary" id="cap-btn-approve-all">
+						<span class="dashicons dashicons-yes-alt"></span>
+						<span>Aprobar todo y Publicar</span>
 					</button>
 				</div>
 			</div>

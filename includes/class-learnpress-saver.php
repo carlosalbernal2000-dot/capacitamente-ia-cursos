@@ -60,10 +60,13 @@ class Cap_IA_LearnPress_Saver {
 		// Build rich course description HTML including Objectives & Competencies.
 		$course_html = self::build_course_content_html( $general );
 
+		$publish_mode = isset( $params['publish_mode'] ) ? sanitize_key( (string) $params['publish_mode'] ) : 'publish';
+		$post_status  = ( 'draft' === $publish_mode ) ? 'draft' : 'publish';
+
 		$course_id = wp_insert_post(
 			array(
 				'post_type'    => 'lp_course',
-				'post_status'  => 'draft', // NEVER auto-publish!
+				'post_status'  => $post_status,
 				'post_title'   => $course_title,
 				'post_content' => $course_html,
 				'post_author'  => get_current_user_id(),
@@ -477,21 +480,27 @@ class Cap_IA_LearnPress_Saver {
 			);
 		}
 
-		$course_builder_url = home_url( '/course-builder/courses/' . $course_id );
-		$wp_edit_url        = admin_url( 'post.php?post=' . $course_id . '&action=edit' );
+		$course_url    = 'publish' === $post_status ? get_permalink( $course_id ) : get_preview_post_link( $course_id );
+		$catalog_url   = admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=cursos' );
+		$update_ia_url = admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=actualizar&course_id=' . $course_id );
+		$resources_url = admin_url( 'admin.php?page=' . CAP_IA_MENU_SLUG . '&tab=recursos&course_id=' . $course_id );
 
 		wp_send_json_success(
 			array(
-				'course_id'          => $course_id,
-				'course_title'       => $course_title,
-				'sections_created'   => $sections_created,
-				'lessons_created'    => $lessons_created,
-				'quizzes_created'    => $quizzes_created,
-				'questions_created'  => $questions_created,
-				'course_builder_url' => $course_builder_url,
-				'wp_edit_url'        => $wp_edit_url,
-				'message'            => sprintf(
-					'Curso guardado como Borrador en LearnPress (#%d): %d unidades, %d lecciones, %d cuestionarios (%d preguntas).',
+				'course_id'         => $course_id,
+				'course_title'      => $course_title,
+				'post_status'       => $post_status,
+				'sections_created'  => $sections_created,
+				'lessons_created'   => $lessons_created,
+				'quizzes_created'   => $quizzes_created,
+				'questions_created' => $questions_created,
+				'course_url'        => (string) $course_url,
+				'catalog_url'       => $catalog_url,
+				'update_ia_url'     => $update_ia_url,
+				'resources_url'     => $resources_url,
+				'message'           => sprintf(
+					'Curso %s correctamente (#%d): %d unidades, %d lecciones, %d cuestionarios (%d preguntas).',
+					'publish' === $post_status ? 'publicado' : 'guardado como borrador',
 					$course_id,
 					$sections_created,
 					$lessons_created,

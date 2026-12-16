@@ -253,14 +253,15 @@
 				fecha_fin: (document.getElementById('cap-fecha-fin') || {}).value || '',
 				quiz_sin_limite: (quizSinLimiteCb && quizSinLimiteCb.checked) ? 1 : 0,
 				quiz_tiempo_min: parseInt((quizTiempoInput || {}).value, 10) || 20,
-				quiz_num_preguntas: parseInt((document.getElementById('cap-quiz-num-preg') || {}).value, 10) || 3,
+				quiz_num_preguntas: Math.max(1, Math.min(15, parseInt((document.getElementById('cap-quiz-num-preg') || {}).value, 10) || 3)),
 				quiz_puntaje_pregunta: parseInt((document.getElementById('cap-quiz-puntaje') || {}).value, 10) || 1,
 				quiz_nota_min: parseInt((document.getElementById('cap-quiz-nota') || {}).value, 10) || 70,
 				curso_nota_min: parseInt((document.getElementById('cap-curso-nota') || {}).value, 10) || 80,
 				curso_evaluacion: (document.getElementById('cap-curso-eval') || {}).value || 'evaluate_quiz',
 				quiz_tipos: selectedQuizTypes.join(','),
 				auto_cover: (autoCoverEl && autoCoverEl.checked) ? 1 : 0,
-				cover_attachment_id: 0
+				cover_attachment_id: 0,
+				publish_mode: 'publish'
 			};
 
 			startTimer();
@@ -948,6 +949,102 @@
 				'IA: ' + (state.metrics.ai_generation_ms / 1000).toFixed(1) + 's · ' + state.metrics.total_tokens + ' tokens';
 		}
 
+		function publishApprovedCourse(triggerBtn) {
+			if (!state.proposal) return;
+			hideFeedback();
+
+			if (state.proposal.general._status !== 'approved') {
+				showFeedback('warning', 'Debes <strong>aprobar la Información General</strong> (o pulsar <em>Aprobar todo y Publicar</em>) antes de publicar el curso.');
+				return;
+			}
+
+			var approvedUnits = (state.proposal.unidades || []).filter(function (u) {
+				return u._status === 'approved';
+			});
+
+			if (approvedUnits.length === 0) {
+				showFeedback('warning', 'Debes <strong>aprobar al menos una unidad</strong> antes de publicar el curso.');
+				return;
+			}
+
+			var rejectedUnits = (state.proposal.unidades || []).filter(function (u) {
+				return u._status === 'rejected';
+			}).length;
+
+			var activeBtn = triggerBtn || btnApproveAll || btnSaveDraft;
+			var origApproveHtml = btnApproveAll ? btnApproveAll.innerHTML : '';
+			var origSaveHtml = btnSaveDraft ? btnSaveDraft.innerHTML : '';
+			if (btnApproveAll) btnApproveAll.disabled = true;
+			if (btnSaveDraft) btnSaveDraft.disabled = true;
+			if (activeBtn) activeBtn.textContent = 'Publicando curso...';
+
+			state.params.publish_mode = 'publish';
+			state.params.cover_attachment_id = state.selectedCoverId || 0;
+
+			var payload = {
+				general: state.proposal.general,
+				unidades: approvedUnits,
+				params: state.params,
+				metrics: {
+					total_seconds: getElapsedSeconds(),
+					ai_generation_ms: state.metrics.ai_generation_ms,
+					total_tokens: state.metrics.total_tokens,
+					regenerations: state.metrics.regenerations,
+					units_rejected: rejectedUnits
+				}
+			};
+
+			var fd = new FormData();
+			fd.append('action', 'cap_ia_save_draft_course');
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('payload', JSON.stringify(payload));
+
+			fetch(window.capIaAdmin.ajaxUrl, {
+				method: 'POST',
+				credentials: 'same-origin',
+				body: fd
+			})
+				.then(function (r) { return r.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) {
+						var errMsg = (json && json.data && json.data.message) ? json.data.message : 'No se pudo publicar el curso.';
+						showFeedback('error', '<strong>Error al publicar:</strong> ' + escapeHtml(errMsg));
+						return;
+					}
+
+					stopTimer();
+					var d = json.data;
+					savedCard.hidden = false;
+					savedCard.innerHTML =
+						'<div class="cap-cb-card-head" style="border-bottom-color:#bbf7d0;">' +
+							'<h3 style="color:#065f46;">✓ Curso publicado correctamente en Fundación Capacitamente</h3>' +
+							'<span class="cap-cb-count-pill is-approved">Estado: Publicado</span>' +
+						'</div>' +
+						'<p style="margin:0 0 12px;font-size:14.5px;color:#065f46;"><strong>' + escapeHtml(d.course_title) + '</strong> (ID #' + escapeHtml(d.course_id) + ')</p>' +
+						'<p style="margin:0 0 16px;font-size:13.5px;color:#374151;">' + escapeHtml(d.message) + ' · Tiempo total registrado: <strong>' + formatTime(getElapsedSeconds()) + '</strong>.</p>' +
+						'<div style="display:flex;flex-wrap:wrap;gap:10px;">' +
+							'<a href="' + escapeHtml(d.course_url) + '" class="cap-cb-btn cap-cb-btn-primary" target="_blank" rel="noopener"><span class="dashicons dashicons-external"></span> Ver Curso en la Web</a>' +
+							'<a href="' + escapeHtml(d.catalog_url) + '" class="cap-cb-btn cap-cb-btn-outline"><span class="dashicons dashicons-book-alt"></span> Ir a Ver Cursos</a>' +
+							'<a href="' + escapeHtml(d.update_ia_url) + '" class="cap-cb-btn cap-cb-btn-outline"><span class="dashicons dashicons-update"></span> Actualizar con IA</a>' +
+							'<a href="' + escapeHtml(d.resources_url) + '" class="cap-cb-btn cap-cb-btn-outline"><span class="dashicons dashicons-media-document"></span> Recursos y Guiones</a>' +
+						'</div>';
+					savedCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+				})
+				.catch(function (err) {
+					showFeedback('error', '<strong>Error de red al publicar:</strong> ' + escapeHtml(err && err.message ? err.message : 'desconocido'));
+				})
+				.finally(function () {
+					if (btnApproveAll) {
+						btnApproveAll.disabled = false;
+						btnApproveAll.innerHTML = origApproveHtml;
+					}
+					if (btnSaveDraft) {
+						btnSaveDraft.disabled = false;
+						btnSaveDraft.innerHTML = origSaveHtml;
+					}
+				});
+		}
+
 		if (btnApproveAll) {
 			btnApproveAll.addEventListener('click', function () {
 				if (!state.proposal) return;
@@ -958,90 +1055,13 @@
 					if (u._status !== 'rejected') u._status = 'approved';
 				});
 				renderAllReviewBlocks();
+				publishApprovedCourse(btnApproveAll);
 			});
 		}
 
 		if (btnSaveDraft) {
 			btnSaveDraft.addEventListener('click', function () {
-				if (!state.proposal) return;
-				hideFeedback();
-
-				if (state.proposal.general._status !== 'approved') {
-					showFeedback('warning', 'Debes <strong>aprobar la Información General</strong> (o pulsar <em>Aprobar todo</em>) antes de guardar el borrador en LearnPress.');
-					return;
-				}
-
-				var approvedUnits = (state.proposal.unidades || []).filter(function (u) {
-					return u._status === 'approved';
-				});
-
-				if (approvedUnits.length === 0) {
-					showFeedback('warning', 'Debes <strong>aprobar al menos una unidad</strong> antes de guardar el borrador en LearnPress.');
-					return;
-				}
-
-				var rejectedUnits = (state.proposal.unidades || []).filter(function (u) {
-					return u._status === 'rejected';
-				}).length;
-
-				btnSaveDraft.disabled = true;
-				var origHtml = btnSaveDraft.innerHTML;
-				btnSaveDraft.textContent = 'Guardando borrador en LearnPress...';
-
-				var payload = {
-					general: state.proposal.general,
-					unidades: approvedUnits,
-					params: state.params,
-					metrics: {
-						total_seconds: getElapsedSeconds(),
-						ai_generation_ms: state.metrics.ai_generation_ms,
-						total_tokens: state.metrics.total_tokens,
-						regenerations: state.metrics.regenerations,
-						units_rejected: rejectedUnits
-					}
-				};
-
-				var fd = new FormData();
-				fd.append('action', 'cap_ia_save_draft_course');
-				fd.append('nonce', window.capIaAdmin.nonce);
-				fd.append('payload', JSON.stringify(payload));
-
-				fetch(window.capIaAdmin.ajaxUrl, {
-					method: 'POST',
-					credentials: 'same-origin',
-					body: fd
-				})
-					.then(function (r) { return r.json(); })
-					.then(function (json) {
-						if (!json || !json.success || !json.data) {
-							var errMsg = (json && json.data && json.data.message) ? json.data.message : 'No se pudo guardar el borrador.';
-							showFeedback('error', '<strong>Error al guardar:</strong> ' + escapeHtml(errMsg));
-							return;
-						}
-
-						stopTimer();
-						var d = json.data;
-						savedCard.hidden = false;
-						savedCard.innerHTML =
-							'<div class="cap-cb-card-head" style="border-bottom-color:#bbf7d0;">' +
-								'<h3 style="color:#065f46;">✓ Borrador creado correctamente en LearnPress</h3>' +
-								'<span class="cap-cb-count-pill is-approved">Estado: Borrador (sin publicar)</span>' +
-							'</div>' +
-							'<p style="margin:0 0 12px;font-size:14px;color:#065f46;"><strong>' + escapeHtml(d.course_title) + '</strong> (ID #' + escapeHtml(d.course_id) + ')</p>' +
-							'<p style="margin:0 0 16px;font-size:13.5px;color:#374151;">' + escapeHtml(d.message) + ' · Tiempo total registrado: <strong>' + formatTime(getElapsedSeconds()) + '</strong>.</p>' +
-							'<div style="display:flex;flex-wrap:wrap;gap:10px;">' +
-								'<a href="' + escapeHtml(d.course_builder_url) + '" class="cap-cb-btn cap-cb-btn-primary" target="_blank" rel="noopener">Abrir en Course Builder</a>' +
-								'<a href="' + escapeHtml(d.wp_edit_url) + '" class="cap-cb-btn cap-cb-btn-outline" target="_blank" rel="noopener">Editar en WordPress</a>' +
-							'</div>';
-						savedCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-					})
-					.catch(function (err) {
-						showFeedback('error', '<strong>Error de red al guardar:</strong> ' + escapeHtml(err && err.message ? err.message : 'desconocido'));
-					})
-					.finally(function () {
-						btnSaveDraft.disabled = false;
-						btnSaveDraft.innerHTML = origHtml;
-					});
+				publishApprovedCourse(btnSaveDraft);
 			});
 		}
 	}
@@ -2291,7 +2311,6 @@
 					'</div>' +
 					'<div class="cap-cat-modal-actions">' +
 						'<a href="' + escapeHtml(c.view_url) + '" target="_blank" rel="noopener" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm"><span class="dashicons dashicons-external"></span> Abrir en la web</a>' +
-						(c.edit_lp_url ? '<a href="' + escapeHtml(c.edit_lp_url) + '" target="_blank" rel="noopener" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm"><span class="dashicons dashicons-admin-tools"></span> Editar en LearnPress</a>' : '') +
 						'<a href="' + escapeHtml(c.resources_url) + '" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm"><span class="dashicons dashicons-media-document"></span> Recursos y Guiones</a>' +
 						'<a href="' + escapeHtml(c.update_ia_url) + '" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm"><span class="dashicons dashicons-update"></span> Actualizar con IA</a>' +
 					'</div>' +
