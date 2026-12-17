@@ -8,10 +8,162 @@ defined( 'ABSPATH' ) || exit;
 class Cap_IA_LearnPress_Saver {
 
 	/**
-	 * Register AJAX action.
+	 * Register AJAX action and one-time repair for legacy {{word}} Fill-in-Blanks questions.
 	 */
 	public static function init() {
 		add_action( 'wp_ajax_cap_ia_save_draft_course', array( __CLASS__, 'handle_save_draft' ) );
+		add_action( 'init', array( __CLASS__, 'maybe_repair_legacy_fib_questions' ), 30 );
+	}
+
+	/**
+	 * Convert a passage using {{word}} placeholders into LearnPress 4.5 native [fib fill="..." id="..." ]
+	 * shortcode markup plus the matching `_blanks` metadata map required by QuestionPostFIBModel.
+	 *
+	 * @param string $raw_passage Text containing {{word}} placeholders.
+	 * @param bool   $nl2br       Whether to preserve line breaks as <br> (helpful for matching_blanks).
+	 * @return array{title: string, blanks: array<string, array<string, mixed>>}
+	 */
+	public static function convert_passage_to_lp_fib( $raw_passage, $nl2br = false ) {
+		$blanks = array();
+		$idx    = 0;
+
+		$converted = preg_replace_callback(
+			'/\{\{([^{}]+)\}\}/u',
+			function ( $matches ) use ( &$blanks, &$idx ) {
+				$idx++;
+				$fill = trim( wp_strip_all_tags( (string) $matches[1] ) );
+				if ( '' === $fill ) {
+					return $matches[0];
+				}
+				// Avoid breaking shortcode attribute quotes.
+				$safe_fill = str_replace( array( '"', '[', ']' ), '', $fill );
+				$blank_id  = 'fib' . $idx . '_' . strtolower( wp_generate_password( 6, false, false ) );
+
+				$blanks[ $blank_id ] = array(
+					'id'         => $blank_id,
+					'fill'       => $safe_fill,
+					'match_case' => 0,
+					'comparison' => 'equal',
+				);
+
+				return '[fib fill="' . $safe_fill . '" id="' . $blank_id . '" ]';
+			},
+			(string) $raw_passage
+		);
+
+		if ( $nl2br ) {
+			$converted = nl2br( (string) $converted, false );
+		}
+
+		return array(
+			'title'  => (string) $converted,
+			'blanks' => $blanks,
+		);
+	}
+
+	/**
+	 * Persist `_blanks` metadata for a LearnPress 4.5 Fill-in-Blanks answer row.
+	 *
+	 * @param int                         $answer_id Inserted question_answer_id.
+	 * @param array<string, array<mixed>> $blanks    Blanks map keyed by blank id.
+	 */
+	public static function save_fib_answer_meta( $answer_id, $blanks ) {
+		$answer_id = absint( $answer_id );
+		if ( $answer_id <= 0 || empty( $blanks ) ) {
+			return;
+		}
+
+		if ( function_exists( 'learn_press_update_question_answer_meta' ) ) {
+			learn_press_update_question_answer_meta( $answer_id, '_blanks', $blanks );
+			return;
+		}
+
+		global $wpdb;
+		$tbl_meta = $wpdb->prefix . 'learnpress_question_answermeta';
+		$existing = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT meta_id FROM {$tbl_meta} WHERE learnpress_question_answer_id = %d AND meta_key = '_blanks' LIMIT 1",
+				$answer_id
+			)
+		);
+
+		$serialized = maybe_serialize( $blanks );
+		if ( $existing ) {
+			$wpdb->update(
+				$tbl_meta,
+				array( 'meta_value' => $serialized ),
+				array( 'meta_id' => absint( $existing ) ),
+				array( '%s' ),
+				array( '%d' )
+			);
+		} else {
+			$wpdb->insert(
+				$tbl_meta,
+				array(
+					'learnpress_question_answer_id' => $answer_id,
+					'meta_key'                      => '_blanks',
+					'meta_value'                    => $serialized,
+				),
+				array( '%d', '%s', '%s' )
+			);
+		}
+	}
+
+	/**
+	 * One-time automatic repair: convert any existing AI-created `fill_in_blanks` question answers
+	 * still storing raw `{{word}}` syntax into LearnPress 4.5 native `[fib fill="..." id="..." ]` + `_blanks`.
+	 */
+	public static function maybe_repair_legacy_fib_questions() {
+		if ( '1' === (string) get_option( 'cap_ia_fib_repaired_v1', '' ) ) {
+			return;
+		}
+
+		if ( ! post_type_exists( 'lp_question' ) ) {
+			return;
+		}
+
+		global $wpdb;
+		$tbl_answers = $wpdb->prefix . 'learnpress_question_answers';
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $tbl_answers ) ) !== $tbl_answers ) {
+			return;
+		}
+
+		$rows = $wpdb->get_results(
+			"SELECT qa.question_answer_id, qa.question_id, qa.title
+			 FROM {$tbl_answers} qa
+			 INNER JOIN {$wpdb->postmeta} pm ON pm.post_id = qa.question_id AND pm.meta_key = '_lp_type' AND pm.meta_value = 'fill_in_blanks'
+			 WHERE qa.title LIKE '%{{%}}%'
+			   AND qa.title NOT LIKE '%[fib %'",
+			ARRAY_A
+		);
+
+		if ( is_array( $rows ) && ! empty( $rows ) ) {
+			foreach ( $rows as $row ) {
+				$ans_id   = absint( $row['question_answer_id'] );
+				$q_id     = absint( $row['question_id'] );
+				$raw_text = (string) $row['title'];
+				$has_nl   = ( false !== strpos( $raw_text, "\n" ) );
+
+				$fib = self::convert_passage_to_lp_fib( $raw_text, $has_nl );
+				if ( empty( $fib['blanks'] ) ) {
+					continue;
+				}
+
+				$wpdb->update(
+					$tbl_answers,
+					array( 'title' => $fib['title'] ),
+					array( 'question_answer_id' => $ans_id ),
+					array( '%s' ),
+					array( '%d' )
+				);
+
+				self::save_fib_answer_meta( $ans_id, $fib['blanks'] );
+				delete_post_meta( $q_id, '_lp_answers_config' );
+				clean_post_cache( $q_id );
+			}
+		}
+
+		update_option( 'cap_ia_fib_repaired_v1', '1', false );
 	}
 
 	/**
@@ -430,9 +582,11 @@ class Cap_IA_LearnPress_Saver {
 								shuffle( $banco );
 								$question_body = '<p><strong>Banco de palabras sugeridas:</strong> ' . esc_html( implode( ' · ', $banco ) ) . '</p>';
 							}
+							$fib           = self::convert_passage_to_lp_fib( $passage, false );
 							$answer_rows[] = array(
-								'title'   => $passage,
+								'title'   => $fib['title'],
 								'is_true' => '',
+								'_blanks' => $fib['blanks'],
 							);
 						} elseif ( 'matching_blanks' === $q_type ) {
 							$pares = isset( $preg['pares'] ) && is_array( $preg['pares'] ) ? $preg['pares'] : array();
@@ -453,9 +607,12 @@ class Cap_IA_LearnPress_Saver {
 								shuffle( $bank );
 								$question_body = '<p><strong>Relaciona cada concepto escribiendo la opción correcta del banco de términos:</strong><br>' . esc_html( implode( ' · ', $bank ) ) . '</p>';
 							}
+							$raw_match     = ! empty( $lines ) ? implode( "\n", $lines ) : sanitize_text_field( (string) $preg['enunciado'] );
+							$fib           = self::convert_passage_to_lp_fib( $raw_match, true );
 							$answer_rows[] = array(
-								'title'   => ! empty( $lines ) ? implode( "\n", $lines ) : sanitize_text_field( (string) $preg['enunciado'] ),
+								'title'   => $fib['title'],
 								'is_true' => '',
+								'_blanks' => $fib['blanks'],
 							);
 						} else {
 							$opciones      = isset( $preg['opciones'] ) && is_array( $preg['opciones'] ) ? $preg['opciones'] : array();
@@ -512,6 +669,10 @@ class Cap_IA_LearnPress_Saver {
 							}
 
 							$wpdb->insert( $tbl_q_answers, $row );
+							$inserted_ans_id = (int) $wpdb->insert_id;
+							if ( $inserted_ans_id > 0 && ! empty( $ans['_blanks'] ) && is_array( $ans['_blanks'] ) ) {
+								self::save_fib_answer_meta( $inserted_ans_id, $ans['_blanks'] );
+							}
 						}
 
 						$questions_created++;

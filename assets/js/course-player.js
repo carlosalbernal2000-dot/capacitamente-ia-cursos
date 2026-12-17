@@ -533,10 +533,17 @@
 
 	function questionHasAnswer(qEl) {
 		if (!qEl) return false;
-		if (qEl.querySelector('.answer-option input:checked')) return true;
+		if (qEl.querySelector('.answer-option input[type="radio"]:checked, .answer-option input[type="checkbox"]:checked')) return true;
 		var txtInputs = qEl.querySelectorAll('input[type="text"], textarea');
-		for (var i = 0; i < txtInputs.length; i++) {
-			if (String(txtInputs[i].value || '').trim() !== '') return true;
+		if (txtInputs.length > 0) {
+			var allFilled = true;
+			for (var i = 0; i < txtInputs.length; i++) {
+				if (String(txtInputs[i].value || '').trim() === '') {
+					allFilled = false;
+					break;
+				}
+			}
+			if (allFilled) return true;
 		}
 		if (qEl.classList.contains('question-sorting_choice') && qEl.dataset.capInteracted === '1') return true;
 		if (qEl.querySelector('.question-explanation, .lp-question-answered, .answered-correct, .answered-wrong')) return true;
