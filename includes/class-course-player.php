@@ -356,6 +356,100 @@ class Cap_IA_Course_Player {
 	}
 
 	/**
+	 * Check whether the logged-in user has finished/passed this course and return their valid certificate info
+	 * (auto-issuing the certificate if the course is finished/passed and no certificate exists yet).
+	 *
+	 * @param int $course_id Course post ID.
+	 * @param int $user_id   WordPress user ID.
+	 * @return array<string, mixed>|null
+	 */
+	public static function get_student_certificate_info( $course_id, $user_id ) {
+		$course_id = absint( $course_id );
+		$user_id   = absint( $user_id );
+		if ( $course_id <= 0 || $user_id <= 0 ) {
+			return null;
+		}
+
+		global $wpdb;
+		$cert_row = null;
+
+		if ( class_exists( 'Cap_IA_Certificates_Manager' ) ) {
+			$tbl_certs = Cap_IA_Certificates_Manager::get_table_name();
+			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $tbl_certs ) ) === $tbl_certs ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$cert_row = $wpdb->get_row(
+					$wpdb->prepare(
+						"SELECT code, grade, issued_at, status FROM {$tbl_certs} WHERE user_id = %d AND course_id = %d AND status = 'valid' ORDER BY id DESC LIMIT 1",
+						$user_id,
+						$course_id
+					),
+					ARRAY_A
+				);
+			}
+		}
+
+		$is_finished = false;
+		$tbl_ui      = $wpdb->prefix . 'learnpress_user_items';
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $tbl_ui ) ) === $tbl_ui ) {
+			$course_ui = $wpdb->get_row(
+				$wpdb->prepare(
+					"SELECT user_item_id, status, graduation
+					 FROM {$tbl_ui}
+					 WHERE user_id = %d AND item_id = %d AND item_type = 'lp_course'
+					 ORDER BY user_item_id DESC
+					 LIMIT 1",
+					$user_id,
+					$course_id
+				),
+				ARRAY_A
+			);
+			if ( is_array( $course_ui ) ) {
+				$st   = strtolower( (string) ( $course_ui['status'] ?? '' ) );
+				$grad = strtolower( (string) ( $course_ui['graduation'] ?? '' ) );
+				if ( 'finished' === $st || 'passed' === $grad ) {
+					$is_finished = true;
+				}
+			}
+		}
+
+		// Auto-issue certificate on the spot if course is finished/passed and no certificate exists yet.
+		if ( $is_finished && ! is_array( $cert_row ) && class_exists( 'Cap_IA_Certificates_Manager' ) ) {
+			$issued = Cap_IA_Certificates_Manager::issue_certificate(
+				array(
+					'user_id'   => $user_id,
+					'course_id' => $course_id,
+				),
+				true
+			);
+			if ( ! is_wp_error( $issued ) && is_array( $issued ) && ! empty( $issued['code'] ) ) {
+				$cert_row = array(
+					'code'      => (string) $issued['code'],
+					'grade'     => isset( $issued['grade'] ) ? (float) $issued['grade'] : 100.0,
+					'issued_at' => (string) ( $issued['issued_at'] ?? current_time( 'mysql' ) ),
+				);
+			}
+		}
+
+		if ( ! $is_finished && ! is_array( $cert_row ) ) {
+			return null;
+		}
+
+		$code      = is_array( $cert_row ) && ! empty( $cert_row['code'] ) ? (string) $cert_row['code'] : '';
+		$grade_num = is_array( $cert_row ) && isset( $cert_row['grade'] ) ? (float) $cert_row['grade'] : 100.0;
+		$cert_url  = ( '' !== $code && class_exists( 'Cap_IA_Certificates_Manager' ) )
+			? Cap_IA_Certificates_Manager::get_public_url( $code )
+			: home_url( '/mi-cuenta/' );
+
+		return array(
+			'completed'    => true,
+			'code'         => $code,
+			'grade'        => rtrim( rtrim( number_format( $grade_num, 1, '.', '' ), '0' ), '.' ) . '%',
+			'url'          => (string) $cert_url,
+			'myAccountUrl' => (string) home_url( '/mi-cuenta/' ),
+		);
+	}
+
+	/**
 	 * Enqueue frontend Cascade Player CSS & JS on LearnPress course and lesson pages.
 	 */
 	public static function enqueue_assets() {
@@ -369,8 +463,10 @@ class Cap_IA_Course_Player {
 			return;
 		}
 
+		$user_id       = get_current_user_id();
 		$is_sequential = self::is_sequential_enabled( $course_id );
 		$has_cascade   = '1' === (string) get_post_meta( $course_id, self::META_CASCADE, true );
+		$cert_info     = self::get_student_certificate_info( $course_id, $user_id );
 
 		// Also enqueue if current item contains cascade HTML even on older courses.
 		if ( ! $is_sequential && ! $has_cascade && $ctx['item_id'] > 0 ) {
@@ -380,7 +476,7 @@ class Cap_IA_Course_Player {
 			}
 		}
 
-		if ( ! $is_sequential && ! $has_cascade ) {
+		if ( ! $is_sequential && ! $has_cascade && empty( $cert_info ) ) {
 			return;
 		}
 
@@ -399,7 +495,6 @@ class Cap_IA_Course_Player {
 			true
 		);
 
-		$user_id   = get_current_user_id();
 		$progress  = self::get_curriculum_progress( $course_id, $user_id );
 		$saved_map = array();
 		if ( $user_id > 0 ) {
@@ -426,6 +521,7 @@ class Cap_IA_Course_Player {
 				'items'             => $progress['items'],
 				'nextUnlocked'      => $progress['next_unlocked'],
 				'savedSteps'        => $saved_map,
+				'certificate'       => $cert_info,
 				'readingWaitSec'    => 3,
 			)
 		);

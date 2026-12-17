@@ -1200,3 +1200,170 @@ li.course-item.cap-seq-locked .cap-seq-lock-ico {
 #learn-press-user-quiz .question-fill_in_blanks input.cap-dnd-dropzone.cap-dnd-just-dropped {
 	box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28) !important;
 }
+
+/* ==========================================================================
+   V0.7.9: COMPLETED COURSE CERTIFICATE DOWNLOAD CARD (SIDEBAR + POPUP BANNER)
+   Replaces "Añadir a la lista de deseos" with prominent Certificate CTA
+   ========================================================================== */
+
+.wrapper-info-bar .info-bar.cap-info-bar-completed .lp-button-wishlist-action,
+.wrapper-info-bar .info-bar.cap-info-bar-completed .learn-press-course-wishlist {
+	display: none !important;
+}
+
+.wrapper-info-bar .info-bar.cap-info-bar-completed .price-box.cap-cert-price-header {
+	background: linear-gradient(135deg, #059669 0%, #047857 100%) !important;
+	padding: 14px 18px !important;
+	min-height: 48px !important;
+	display: flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+}
+
+.cap-cert-done-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: #ffffff !important;
+	font-size: 15px !important;
+	font-weight: 800 !important;
+	letter-spacing: 0.02em;
+}
+
+.cap-cert-sidebar-box {
+	width: 100%;
+	text-align: center;
+	padding: 6px 2px 4px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.cap-cert-sidebar-congrats {
+	font-size: 14px;
+	font-weight: 800;
+	color: #065f46;
+	line-height: 1.35;
+}
+
+.cap-cert-sidebar-meta {
+	font-size: 12px;
+	color: #475569;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 7px 10px;
+	line-height: 1.45;
+}
+
+.cap-cert-sidebar-meta code {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #3730a3;
+	background: #eef2ff;
+	padding: 2px 6px;
+	border-radius: 6px;
+}
+
+a.cap-cert-cta-btn {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	gap: 8px !important;
+	width: 100% !important;
+	padding: 13px 18px !important;
+	border-radius: 999px !important;
+	background: linear-gradient(135deg, #059669 0%, #0d9488 55%, #0284c7 100%) !important;
+	color: #ffffff !important;
+	font-size: 14px !important;
+	font-weight: 800 !important;
+	text-decoration: none !important;
+	box-shadow: 0 10px 24px rgba(5, 150, 105, 0.28) !important;
+	transition: transform 0.16s ease, box-shadow 0.16s ease !important;
+}
+
+a.cap-cert-cta-btn:hover {
+	transform: translateY(-2px);
+	box-shadow: 0 14px 28px rgba(5, 150, 105, 0.36) !important;
+	color: #ffffff !important;
+}
+
+a.cap-cert-sub-btn {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	width: 100% !important;
+	padding: 9px 14px !important;
+	border-radius: 999px !important;
+	background: #f1f5f9 !important;
+	border: 1px solid #cbd5e1 !important;
+	color: #334155 !important;
+	font-size: 12.5px !important;
+	font-weight: 700 !important;
+	text-decoration: none !important;
+	transition: background-color 0.15s ease !important;
+}
+
+a.cap-cert-sub-btn:hover {
+	background: #e2e8f0 !important;
+	color: #0f172a !important;
+}
+
+/* Celebratory Certificate Banner inside Lesson/Quiz Popup Player */
+.cap-popup-cert-banner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	flex-wrap: wrap;
+	margin: 0 0 18px;
+	padding: 14px 18px;
+	border-radius: 14px;
+	background: linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%);
+	border: 1px solid #6ee7b7;
+	box-shadow: 0 6px 20px rgba(5, 150, 105, 0.1);
+}
+
+.cap-popup-cert-left {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.cap-popup-cert-ico {
+	font-size: 26px;
+	line-height: 1;
+}
+
+.cap-popup-cert-left strong {
+	display: block;
+	font-size: 14.5px;
+	color: #065f46;
+}
+
+.cap-popup-cert-left small {
+	display: block;
+	font-size: 12.5px;
+	color: #334155;
+	margin-top: 2px;
+}
+
+a.cap-popup-cert-btn {
+	display: inline-flex !important;
+	align-items: center !important;
+	padding: 9px 16px !important;
+	border-radius: 999px !important;
+	background: linear-gradient(135deg, #059669, #0284c7) !important;
+	color: #ffffff !important;
+	font-size: 13px !important;
+	font-weight: 800 !important;
+	text-decoration: none !important;
+	white-space: nowrap;
+	box-shadow: 0 6px 16px rgba(5, 150, 105, 0.24);
+}
+
+a.cap-popup-cert-btn:hover {
+	opacity: 0.94;
+	color: #ffffff !important;
+}

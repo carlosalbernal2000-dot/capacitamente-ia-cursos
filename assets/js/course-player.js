@@ -919,6 +919,79 @@
 		}
 	}
 
+	/* ======================================================================
+	   5. Completed Course Certificate Card (replaces Wishlist button on sidebar)
+	   ====================================================================== */
+	function enhanceCompletedCourseCertificateUI() {
+		var cert = cfg.certificate;
+		if (!cert || !cert.completed) return;
+
+		// 1) Course Overview right-hand floating sidebar card (.wrapper-info-bar .info-bar).
+		var infoBar = document.querySelector('.wrapper-info-bar .info-bar');
+		if (infoBar && infoBar.dataset.capCertApplied !== '1') {
+			infoBar.dataset.capCertApplied = '1';
+			infoBar.classList.add('cap-info-bar-completed');
+
+			// Hide "Añadir a la lista de deseos" button since the student already completed this course.
+			var wishlistBtns = infoBar.querySelectorAll('.lp-button-wishlist-action, .learn-press-course-wishlist');
+			wishlistBtns.forEach(function (el) {
+				el.style.display = 'none';
+			});
+
+			// Turn the empty top blue header (.price-box) into a crisp "✓ Curso Completado" banner.
+			var priceBox = infoBar.querySelector('.price-box');
+			if (priceBox) {
+				priceBox.classList.add('cap-cert-price-header');
+				priceBox.innerHTML = '<span class="cap-cert-done-pill">✓ Curso Completado</span>';
+			}
+
+			// Inject the prominent Certificate Download Box inside .button-box (or .inner-content).
+			var btnHost = infoBar.querySelector('.button-box .learn-press-course-buttons')
+				|| infoBar.querySelector('.button-box')
+				|| infoBar.querySelector('.inner-content');
+
+			if (btnHost && !infoBar.querySelector('.cap-cert-sidebar-box')) {
+				var box = document.createElement('div');
+				box.className = 'cap-cert-sidebar-box';
+				var metaParts = [];
+				if (cert.grade) metaParts.push('Calificación: <strong>' + cert.grade + '</strong>');
+				if (cert.code) metaParts.push('Cód. <code>' + cert.code + '</code>');
+
+				box.innerHTML =
+					'<div class="cap-cert-sidebar-congrats">🎓 ¡Felicidades! Has aprobado este curso</div>' +
+					(metaParts.length ? '<div class="cap-cert-sidebar-meta">' + metaParts.join(' · ') + '</div>' : '') +
+					'<a href="' + cert.url + '" target="_blank" rel="noopener" class="cap-cert-cta-btn">' +
+						'<span>🎓 Ver y Descargar Certificado</span>' +
+					'</a>' +
+					'<a href="' + (cert.myAccountUrl || '/mi-cuenta/') + '" class="cap-cert-sub-btn">' +
+						'Ver todos mis certificados' +
+					'</a>';
+
+				btnHost.insertBefore(box, btnHost.firstChild);
+			}
+		}
+
+		// 2) Inside Course Popup Player: celebratory top banner with 1-click Certificate Download.
+		if (document.body.classList.contains('course-item-popup')) {
+			var contentHost = document.querySelector('#learn-press-content-item');
+			if (contentHost && !document.getElementById('cap-popup-cert-banner')) {
+				var banner = document.createElement('div');
+				banner.id = 'cap-popup-cert-banner';
+				banner.className = 'cap-popup-cert-banner';
+				banner.innerHTML =
+					'<div class="cap-popup-cert-left">' +
+						'<span class="cap-popup-cert-ico">🎓</span>' +
+						'<div>' +
+							'<strong>¡Has completado y aprobado este curso!</strong>' +
+							'<small>' + (cert.code ? ('Certificado oficial listo · Código ' + cert.code) : 'Tu certificado oficial con QR ya está disponible.') + '</small>' +
+						'</div>' +
+					'</div>' +
+					'<a href="' + cert.url + '" target="_blank" rel="noopener" class="cap-popup-cert-btn">Descargar Certificado →</a>';
+				contentHost.insertBefore(banner, contentHost.firstChild);
+			}
+		}
+	}
+
 	function boot() {
 		function runEnhancers() {
 			ensureOverviewRouteBanner();
@@ -926,6 +999,7 @@
 			initCascadeLesson();
 			applySequentialCurriculumLock();
 			enhanceActiveQuiz();
+			enhanceCompletedCourseCertificateUI();
 		}
 
 		runEnhancers();
