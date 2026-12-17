@@ -560,6 +560,221 @@
 		});
 	}
 
+	/* ======================================================================
+	   4B. Interactive Drag-and-Drop (+ Tap) Word Bank for Fill-in-Blanks / Matching
+	   ====================================================================== */
+	function dispatchNativeInput(inputEl, newVal) {
+		if (!inputEl || inputEl.disabled || inputEl.readOnly) return;
+		var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+		if (setter && setter.set) {
+			setter.set.call(inputEl, newVal);
+		} else {
+			inputEl.value = newVal;
+		}
+		inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+		inputEl.dispatchEvent(new Event('change', { bubbles: true }));
+	}
+
+	function enhanceFillInBlanksDragDrop(quizRoot, qEl) {
+		if (!qEl || !qEl.classList.contains('question-fill_in_blanks')) return;
+		if (qEl.dataset.capDndInit === '1') {
+			syncWordBankChips(qEl);
+			return;
+		}
+
+		var inputs = Array.prototype.slice.call(qEl.querySelectorAll('input[type="text"]'));
+		if (!inputs.length) return;
+
+		// Locate the word-bank paragraph rendered inside question content.
+		var descHost = qEl.querySelector('.question-desc, .question-content, .content-question') || qEl;
+		var paragraphs = Array.prototype.slice.call(descHost.querySelectorAll('p'));
+		var bankPara = null;
+		var words = [];
+
+		for (var i = 0; i < paragraphs.length; i++) {
+			var p = paragraphs[i];
+			var txt = (p.textContent || '').trim();
+			if (/banco de (términos|palabras)/i.test(txt)) {
+				var rawList = txt;
+				var colonIdx = rawList.indexOf(':');
+				if (colonIdx !== -1) {
+					rawList = rawList.slice(colonIdx + 1);
+				}
+				var parsed = rawList.split('·').map(function (s) { return s.trim(); }).filter(Boolean);
+				if (parsed.length > 0) {
+					bankPara = p;
+					words = parsed;
+					break;
+				}
+			}
+		}
+
+		if (!bankPara || !words.length) return;
+		qEl.dataset.capDndInit = '1';
+
+		var tray = document.createElement('div');
+		tray.className = 'cap-dnd-bank';
+
+		var label = document.createElement('div');
+		label.className = 'cap-dnd-bank-label';
+		label.textContent = '✋ Arrastra cada ficha hacia su casilla (o haz clic en una ficha para ubicarla):';
+		tray.appendChild(label);
+
+		var chipsWrap = document.createElement('div');
+		chipsWrap.className = 'cap-dnd-chips';
+
+		var focusedInput = null;
+		var draggedWord = '';
+
+		words.forEach(function (word, idx) {
+			var chip = document.createElement('button');
+			chip.type = 'button';
+			chip.className = 'cap-dnd-chip';
+			chip.draggable = true;
+			chip.dataset.word = word;
+			chip.dataset.chipIdx = String(idx);
+			chip.innerHTML = '<span class="cap-dnd-grip" aria-hidden="true">⋮⋮</span><span class="cap-dnd-text"></span>';
+			chip.querySelector('.cap-dnd-text').textContent = word;
+
+			chip.addEventListener('dragstart', function (ev) {
+				draggedWord = word;
+				chip.classList.add('is-dragging');
+				qEl.classList.add('cap-dnd-active');
+				if (ev.dataTransfer) {
+					ev.dataTransfer.effectAllowed = 'copyMove';
+					ev.dataTransfer.setData('text/plain', word);
+				}
+			});
+
+			chip.addEventListener('dragend', function () {
+				draggedWord = '';
+				chip.classList.remove('is-dragging');
+				qEl.classList.remove('cap-dnd-active');
+				inputs.forEach(function (inp) { inp.classList.remove('cap-dnd-drop-over'); });
+			});
+
+			chip.addEventListener('click', function () {
+				var liveInputs = Array.prototype.slice.call(qEl.querySelectorAll('input[type="text"]'));
+				// If this word is already placed in an input, clicking its used chip removes it cleanly.
+				for (var j = 0; j < liveInputs.length; j++) {
+					if (liveInputs[j].value.trim().toLowerCase() === word.toLowerCase()) {
+						dispatchNativeInput(liveInputs[j], '');
+						syncWordBankChips(qEl);
+						updateQuestionNavBar(quizRoot, qEl);
+						return;
+					}
+				}
+				// Otherwise place into currently focused input or first empty input.
+				var target = (focusedInput && liveInputs.indexOf(focusedInput) !== -1 && !focusedInput.disabled)
+					? focusedInput
+					: null;
+				if (!target) {
+					for (var k = 0; k < liveInputs.length; k++) {
+						if (!liveInputs[k].disabled && liveInputs[k].value.trim() === '') {
+							target = liveInputs[k];
+							break;
+						}
+					}
+				}
+				if (!target && liveInputs.length) {
+					target = liveInputs[liveInputs.length - 1];
+				}
+				if (target) {
+					dispatchNativeInput(target, word);
+					target.classList.add('cap-dnd-just-dropped');
+					setTimeout(function () { target.classList.remove('cap-dnd-just-dropped'); }, 450);
+					focusedInput = null;
+					syncWordBankChips(qEl);
+					updateQuestionNavBar(quizRoot, qEl);
+				}
+			});
+
+			chipsWrap.appendChild(chip);
+		});
+
+		tray.appendChild(chipsWrap);
+		bankPara.parentNode.replaceChild(tray, bankPara);
+
+		// Turn every inline text input into an intuitive drop target.
+		inputs.forEach(function (inp) {
+			inp.classList.add('cap-dnd-dropzone');
+			if (!inp.placeholder) {
+				inp.placeholder = 'Arrastra aquí...';
+			}
+
+			inp.addEventListener('focus', function () {
+				focusedInput = inp;
+			});
+
+			inp.addEventListener('dragover', function (ev) {
+				ev.preventDefault();
+				if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+				inp.classList.add('cap-dnd-drop-over');
+			});
+
+			inp.addEventListener('dragenter', function (ev) {
+				ev.preventDefault();
+				inp.classList.add('cap-dnd-drop-over');
+			});
+
+			inp.addEventListener('dragleave', function () {
+				inp.classList.remove('cap-dnd-drop-over');
+			});
+
+			inp.addEventListener('drop', function (ev) {
+				ev.preventDefault();
+				inp.classList.remove('cap-dnd-drop-over');
+				qEl.classList.remove('cap-dnd-active');
+				var word = (ev.dataTransfer && ev.dataTransfer.getData('text/plain')) || draggedWord || '';
+				word = String(word).trim();
+				if (!word) return;
+
+				// If the same word was already in another box, clear the old box so moving feels natural.
+				var liveInputs = Array.prototype.slice.call(qEl.querySelectorAll('input[type="text"]'));
+				liveInputs.forEach(function (other) {
+					if (other !== inp && other.value.trim().toLowerCase() === word.toLowerCase()) {
+						dispatchNativeInput(other, '');
+					}
+				});
+
+				dispatchNativeInput(inp, word);
+				inp.classList.add('cap-dnd-just-dropped');
+				setTimeout(function () { inp.classList.remove('cap-dnd-just-dropped'); }, 450);
+				syncWordBankChips(qEl);
+				updateQuestionNavBar(quizRoot, qEl);
+			});
+
+			inp.addEventListener('input', function () {
+				syncWordBankChips(qEl);
+			});
+		});
+
+		syncWordBankChips(qEl);
+	}
+
+	function syncWordBankChips(qEl) {
+		var chips = qEl.querySelectorAll('.cap-dnd-chip');
+		if (!chips.length) return;
+		var liveInputs = Array.prototype.slice.call(qEl.querySelectorAll('input[type="text"]'));
+		var used = {};
+		liveInputs.forEach(function (inp) {
+			var v = String(inp.value || '').trim().toLowerCase();
+			if (v) {
+				used[v] = true;
+				if (!inp.classList.contains('cap-dnd-filled')) inp.classList.add('cap-dnd-filled');
+			} else if (inp.classList.contains('cap-dnd-filled')) {
+				inp.classList.remove('cap-dnd-filled');
+			}
+		});
+		chips.forEach(function (chip) {
+			var w = String(chip.dataset.word || '').trim().toLowerCase();
+			var isUsed = !!used[w];
+			if (chip.classList.contains('is-used') !== isUsed) {
+				chip.classList.toggle('is-used', isUsed);
+			}
+		});
+	}
+
 	function enhanceActiveQuiz() {
 		var quizRoot = document.getElementById('learn-press-user-quiz');
 		if (!quizRoot) return;
@@ -658,6 +873,7 @@
 				});
 			}
 
+			enhanceFillInBlanksDragDrop(quizRoot, qEl);
 			updateQuestionNavBar(quizRoot, qEl, pageInfo);
 		});
 	}

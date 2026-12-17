@@ -1094,3 +1094,109 @@ li.course-item.cap-seq-locked .cap-seq-lock-ico {
 	border-color: #4f46e5 !important;
 	box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16) !important;
 }
+
+/* ==========================================================================
+   V0.7.8: INTERACTIVE DRAG-AND-DROP WORD BANK TILES (FILL-IN-BLANKS / MATCHING)
+   ========================================================================== */
+
+.cap-dnd-bank {
+	margin: 10px 0 18px;
+	padding: 14px 16px;
+	border-radius: 14px;
+	background: linear-gradient(135deg, #f5f3ff 0%, #f0f9ff 100%);
+	border: 1px solid #c7d2fe;
+}
+
+.cap-dnd-bank-label {
+	font-size: 13px;
+	font-weight: 700;
+	color: #3730a3;
+	margin-bottom: 10px;
+}
+
+.cap-dnd-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.cap-dnd-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 8px 14px;
+	border-radius: 10px;
+	border: 1.5px solid #818cf8;
+	background: #ffffff;
+	color: #1e1b4b;
+	font-size: 14px;
+	font-weight: 700;
+	cursor: grab;
+	user-select: none;
+	box-shadow: 0 3px 10px rgba(79, 70, 229, 0.12);
+	transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.cap-dnd-chip:hover {
+	transform: translateY(-2px);
+	border-color: #4f46e5;
+	background: #eef2ff;
+	box-shadow: 0 6px 16px rgba(79, 70, 229, 0.2);
+}
+
+.cap-dnd-chip:active,
+.cap-dnd-chip.is-dragging {
+	cursor: grabbing;
+	opacity: 0.65;
+	transform: scale(0.97);
+}
+
+.cap-dnd-chip.is-used {
+	background: #ecfdf5;
+	border-color: #6ee7b7;
+	color: #065f46;
+	opacity: 0.72;
+	box-shadow: none;
+}
+
+.cap-dnd-chip.is-used::after {
+	content: "✓";
+	font-weight: 800;
+	margin-left: 2px;
+}
+
+.cap-dnd-grip {
+	color: #818cf8;
+	font-size: 14px;
+	line-height: 1;
+	letter-spacing: -1px;
+}
+
+.cap-dnd-chip.is-used .cap-dnd-grip {
+	color: #10b981;
+}
+
+/* Dropzone visual feedback on inline blank inputs */
+#learn-press-user-quiz .question-fill_in_blanks.cap-dnd-active input.cap-dnd-dropzone {
+	border-style: dashed !important;
+	border-color: #6366f1 !important;
+	background: #eef2ff !important;
+}
+
+#learn-press-user-quiz .question-fill_in_blanks input.cap-dnd-dropzone.cap-dnd-drop-over {
+	border-style: solid !important;
+	border-color: #4f46e5 !important;
+	background: #e0e7ff !important;
+	box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.22) !important;
+	transform: scale(1.03);
+}
+
+#learn-press-user-quiz .question-fill_in_blanks input.cap-dnd-dropzone.cap-dnd-filled {
+	border-color: #10b981 !important;
+	background: #ecfdf5 !important;
+	color: #065f46 !important;
+}
+
+#learn-press-user-quiz .question-fill_in_blanks input.cap-dnd-dropzone.cap-dnd-just-dropped {
+	box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28) !important;
+}

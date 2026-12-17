@@ -605,7 +605,7 @@ class Cap_IA_LearnPress_Saver {
 							}
 							if ( ! empty( $bank ) ) {
 								shuffle( $bank );
-								$question_body = '<p><strong>Relaciona cada concepto escribiendo la opción correcta del banco de términos:</strong><br>' . esc_html( implode( ' · ', $bank ) ) . '</p>';
+								$question_body = '<p><strong>Relaciona cada concepto arrastrando o escribiendo la opción del banco de términos:</strong><br>' . esc_html( implode( ' · ', $bank ) ) . '</p>';
 							}
 							$raw_match     = ! empty( $lines ) ? implode( "\n", $lines ) : sanitize_text_field( (string) $preg['enunciado'] );
 							$fib           = self::convert_passage_to_lp_fib( $raw_match, true );
