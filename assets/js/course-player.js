@@ -667,45 +667,61 @@
 		var prevBtn = bar.querySelector('.cap-quiz-btn-prev');
 		var nextBtn = bar.querySelector('.cap-quiz-btn-next');
 
-		if (prevBtn) prevBtn.hidden = (qPage <= 1);
+		if (prevBtn) {
+			var hidePrev = (qPage <= 1);
+			if (prevBtn.hidden !== hidePrev) prevBtn.hidden = hidePrev;
+		}
 
 		if (answered) {
+			var readyMsg = isLast
+				? '✓ Respuesta seleccionada. Ya puedes finalizar y ver tu calificación.'
+				: '✓ Respuesta seleccionada. Haz clic en Continuar para ir a la pregunta ' + (qPage + 1) + ' de ' + info.total + '.';
 			if (hint) {
-				hint.className = 'cap-quiz-nav-hint is-ready';
-				hint.textContent = isLast
-					? '✓ Respuesta seleccionada. Ya puedes finalizar y ver tu calificación.'
-					: '✓ Respuesta seleccionada. Haz clic en Continuar para ir a la pregunta ' + (qPage + 1) + ' de ' + info.total + '.';
+				if (hint.className !== 'cap-quiz-nav-hint is-ready') hint.className = 'cap-quiz-nav-hint is-ready';
+				if (hint.textContent !== readyMsg) hint.textContent = readyMsg;
 			}
 			if (nextBtn) {
-				nextBtn.hidden = false;
+				if (nextBtn.hidden !== false) nextBtn.hidden = false;
 				nextBtn.classList.toggle('is-finish', isLast);
-				nextBtn.textContent = isLast ? '✓ Finalizar evaluación' : 'Continuar →';
+				var nextLabel = isLast ? '✓ Finalizar evaluación' : 'Continuar →';
+				if (nextBtn.textContent !== nextLabel) nextBtn.textContent = nextLabel;
 			}
 		} else {
+			var waitMsg = 'Selecciona tu respuesta (pregunta ' + qPage + ' de ' + info.total + ') para habilitar Continuar.';
 			if (hint) {
-				hint.className = 'cap-quiz-nav-hint';
-				hint.textContent = 'Selecciona tu respuesta (pregunta ' + qPage + ' de ' + info.total + ') para habilitar Continuar.';
+				if (hint.className !== 'cap-quiz-nav-hint') hint.className = 'cap-quiz-nav-hint';
+				if (hint.textContent !== waitMsg) hint.textContent = waitMsg;
 			}
-			if (nextBtn) nextBtn.hidden = true;
+			if (nextBtn && nextBtn.hidden !== true) nextBtn.hidden = true;
 		}
 	}
 
 	function boot() {
-		ensureOverviewRouteBanner();
-		renderAdminPreviewBar();
-		initCascadeLesson();
-		applySequentialCurriculumLock();
-		enhanceActiveQuiz();
+		function runEnhancers() {
+			ensureOverviewRouteBanner();
+			renderAdminPreviewBar();
+			initCascadeLesson();
+			applySequentialCurriculumLock();
+			enhanceActiveQuiz();
+		}
+
+		runEnhancers();
 		checkRedirectNotice();
 
-		// Observe dynamic DOM updates in LearnPress 4.5 sidebar / content / quiz area.
+		// Observe dynamic DOM updates in LearnPress 4.5 sidebar / content / quiz area (debounced + self-mutation safe).
 		var popupRoot = document.getElementById('popup-course') || document.getElementById('learn-press-course');
 		if (popupRoot && window.MutationObserver) {
+			var obsTimer = null;
 			var observer = new MutationObserver(function () {
-				renderAdminPreviewBar();
-				initCascadeLesson();
-				applySequentialCurriculumLock();
-				enhanceActiveQuiz();
+				if (obsTimer) clearTimeout(obsTimer);
+				obsTimer = setTimeout(function () {
+					observer.disconnect();
+					try {
+						runEnhancers();
+					} finally {
+						observer.observe(popupRoot, { childList: true, subtree: true });
+					}
+				}, 80);
 			});
 			observer.observe(popupRoot, { childList: true, subtree: true });
 		}
