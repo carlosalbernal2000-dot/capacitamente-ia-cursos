@@ -883,6 +883,10 @@ li.course-item.cap-seq-locked .cap-seq-lock-ico {
 #learn-press-user-quiz .question .answer-options .answer-option input[type="radio"],
 #learn-press-user-quiz .question .answer-options .answer-option input[type="checkbox"] {
 	position: relative !important;
+	top: auto !important;
+	left: auto !important;
+	transform: none !important;
+	margin: 0 !important;
 	appearance: none !important;
 	-webkit-appearance: none !important;
 	width: 22px !important;
@@ -950,7 +954,7 @@ li.course-item.cap-seq-locked .cap-seq-lock-ico {
 }
 
 /* Fix vertically clipped LearnPress 4.5 pagination buttons (1 2 3 4 5 6 >) */
-#learn-press-user-quiz nav.questions-pagination ul.page-numbers > li .page-numbers {
+#learn-press-user-quiz .questions-pagination ul.page-numbers > li .page-numbers {
 	display: inline-flex !important;
 	align-items: center !important;
 	justify-content: center !important;

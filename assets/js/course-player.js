@@ -523,7 +523,7 @@
 		var totalPages = doing ? (parseInt(doing.getAttribute('data-num-pages'), 10) || 1) : 1;
 		var curEl = quizRoot.querySelector('.questions-index .i-current');
 		var curPage = curEl ? (parseInt(curEl.textContent, 10) || 1) : 1;
-		var activeLink = quizRoot.querySelector('nav.questions-pagination a.page-numbers.current');
+		var activeLink = quizRoot.querySelector('.questions-pagination a.page-numbers.current');
 		if (activeLink) {
 			var pTxt = parseInt(activeLink.textContent, 10);
 			if (!isNaN(pTxt) && pTxt > 0) curPage = pTxt;
@@ -618,12 +618,12 @@
 				qEl.appendChild(bar);
 
 				bar.querySelector('.cap-quiz-btn-prev').addEventListener('click', function () {
-					var prevLink = quizRoot.querySelector('nav.questions-pagination a.prev.page-numbers');
+					var prevLink = quizRoot.querySelector('.questions-pagination a.prev.page-numbers');
 					if (prevLink) {
 						prevLink.click();
 					} else {
 						var info = getQuizPageInfo(quizRoot);
-						var target = quizRoot.querySelector('nav.questions-pagination a.page-numbers[href="#page-' + (info.current - 1) + '"]');
+						var target = quizRoot.querySelector('.questions-pagination a.page-numbers[href="#page-' + (info.current - 1) + '"]');
 						if (target) target.click();
 					}
 					setTimeout(function () {
@@ -638,11 +638,11 @@
 						if (finishBtn) finishBtn.click();
 						return;
 					}
-					var nextLink = quizRoot.querySelector('nav.questions-pagination a.next.page-numbers');
+					var nextLink = quizRoot.querySelector('.questions-pagination a.next.page-numbers');
 					if (nextLink) {
 						nextLink.click();
 					} else {
-						var target = quizRoot.querySelector('nav.questions-pagination a.page-numbers[href="#page-' + (info.current + 1) + '"]');
+						var target = quizRoot.querySelector('.questions-pagination a.page-numbers[href="#page-' + (info.current + 1) + '"]');
 						if (target) target.click();
 					}
 					setTimeout(function () {
