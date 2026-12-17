@@ -57,8 +57,13 @@
 		var li = document.querySelector('li.course-item[data-item-id="' + itemId + '"]');
 		if (li) {
 			var ico = li.querySelector('.course-item-ico');
-			if (ico && (ico.classList.contains('completed') || ico.classList.contains('passed'))) {
-				return true;
+			if (ico) {
+				if (li.getAttribute('data-item-type') === 'lp_quiz') {
+					return ico.classList.contains('passed') && !ico.classList.contains('failed');
+				}
+				if (ico.classList.contains('completed') || ico.classList.contains('passed')) {
+					return true;
+				}
 			}
 		}
 		return false;
@@ -506,20 +511,201 @@
 		host.insertBefore(wrap, host.firstChild);
 	}
 
+	/* ======================================================================
+	   4. LearnPress 4.5 Quiz UX Enhancer:
+	      - Syncs selected option visual highlight class (.cap-opt-selected)
+	      - Shows prominent "Continuar ->" button immediately after selecting an answer
+	      - On the last question, offers "✓ Finalizar evaluación"
+	      - Displays friendly unlimited-retakes notice on quiz intro
+	   ====================================================================== */
+	function getQuizPageInfo(quizRoot) {
+		var doing = quizRoot.querySelector('.lp-quiz-doing');
+		var totalPages = doing ? (parseInt(doing.getAttribute('data-num-pages'), 10) || 1) : 1;
+		var curEl = quizRoot.querySelector('.questions-index .i-current');
+		var curPage = curEl ? (parseInt(curEl.textContent, 10) || 1) : 1;
+		var activeLink = quizRoot.querySelector('nav.questions-pagination a.page-numbers.current');
+		if (activeLink) {
+			var pTxt = parseInt(activeLink.textContent, 10);
+			if (!isNaN(pTxt) && pTxt > 0) curPage = pTxt;
+		}
+		return { current: curPage, total: totalPages };
+	}
+
+	function questionHasAnswer(qEl) {
+		if (!qEl) return false;
+		if (qEl.querySelector('.answer-option input:checked')) return true;
+		var txtInputs = qEl.querySelectorAll('input[type="text"], textarea');
+		for (var i = 0; i < txtInputs.length; i++) {
+			if (String(txtInputs[i].value || '').trim() !== '') return true;
+		}
+		if (qEl.classList.contains('question-sorting_choice') && qEl.dataset.capInteracted === '1') return true;
+		if (qEl.querySelector('.question-explanation, .lp-question-answered, .answered-correct, .answered-wrong')) return true;
+		return false;
+	}
+
+	function syncQuizSelectedClasses(quizRoot) {
+		var opts = quizRoot.querySelectorAll('.answer-options .answer-option');
+		opts.forEach(function (li) {
+			var inp = li.querySelector('input[type="radio"], input[type="checkbox"]');
+			if (inp) {
+				li.classList.toggle('cap-opt-selected', !!inp.checked);
+			}
+		});
+	}
+
+	function enhanceActiveQuiz() {
+		var quizRoot = document.getElementById('learn-press-user-quiz');
+		if (!quizRoot) return;
+
+		// Add friendly unlimited-retakes note on quiz start screen.
+		var quizIntro = quizRoot.querySelector('ul.quiz-intro');
+		if (quizIntro && !quizRoot.querySelector('.cap-quiz-retake-pill')) {
+			var note = document.createElement('div');
+			note.className = 'cap-quiz-retake-pill';
+			note.textContent = '🔄 Intentos ilimitados: puedes volver a intentar esta evaluación las veces que necesites hasta aprobarla y desbloquear el siguiente módulo.';
+			quizIntro.parentNode.insertBefore(note, quizIntro.nextSibling);
+		}
+
+		var doing = quizRoot.querySelector('.lp-quiz-doing');
+		if (!doing) return;
+
+		syncQuizSelectedClasses(quizRoot);
+
+		var pageInfo = getQuizPageInfo(quizRoot);
+		var questions = quizRoot.querySelectorAll('.quiz-questions .question');
+
+		questions.forEach(function (qEl) {
+			// Ensure clicking anywhere on the answer row selects the radio/checkbox cleanly.
+			if (qEl.dataset.capOptBound !== '1') {
+				qEl.dataset.capOptBound = '1';
+				qEl.addEventListener('change', function () {
+					qEl.dataset.capInteracted = '1';
+					syncQuizSelectedClasses(quizRoot);
+					updateQuestionNavBar(quizRoot, qEl);
+				});
+				qEl.addEventListener('input', function () {
+					qEl.dataset.capInteracted = '1';
+					updateQuestionNavBar(quizRoot, qEl);
+				});
+				qEl.addEventListener('click', function (ev) {
+					var li = ev.target.closest('li.answer-option');
+					if (li && !ev.target.closest('input') && !ev.target.closest('label')) {
+						var inp = li.querySelector('input[type="radio"], input[type="checkbox"]');
+						if (inp && !inp.disabled) {
+							inp.click();
+						}
+					}
+					if (ev.target.closest('.question-sorting_choice') || ev.target.closest('.instant-check')) {
+						qEl.dataset.capInteracted = '1';
+						setTimeout(function () {
+							syncQuizSelectedClasses(quizRoot);
+							updateQuestionNavBar(quizRoot, qEl);
+						}, 60);
+					}
+				});
+			}
+
+			// Create the dynamic Continuar bar once per question element.
+			if (!qEl.querySelector('.cap-quiz-nav-bar')) {
+				var bar = document.createElement('div');
+				bar.className = 'cap-quiz-nav-bar';
+				bar.innerHTML =
+					'<span class="cap-quiz-nav-hint">Selecciona una respuesta para continuar.</span>' +
+					'<div class="cap-quiz-nav-actions">' +
+						'<button type="button" class="cap-quiz-btn-prev" hidden>← Anterior</button>' +
+						'<button type="button" class="cap-quiz-btn-next" hidden>Continuar →</button>' +
+					'</div>';
+				qEl.appendChild(bar);
+
+				bar.querySelector('.cap-quiz-btn-prev').addEventListener('click', function () {
+					var prevLink = quizRoot.querySelector('nav.questions-pagination a.prev.page-numbers');
+					if (prevLink) {
+						prevLink.click();
+					} else {
+						var info = getQuizPageInfo(quizRoot);
+						var target = quizRoot.querySelector('nav.questions-pagination a.page-numbers[href="#page-' + (info.current - 1) + '"]');
+						if (target) target.click();
+					}
+					setTimeout(function () {
+						quizRoot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+					}, 80);
+				});
+
+				bar.querySelector('.cap-quiz-btn-next').addEventListener('click', function () {
+					var info = getQuizPageInfo(quizRoot);
+					if (info.current >= info.total) {
+						var finishBtn = quizRoot.querySelector('.quiz-doing-bar-info .submit-quiz button.lp-button.submit-quiz, button.submit-quiz');
+						if (finishBtn) finishBtn.click();
+						return;
+					}
+					var nextLink = quizRoot.querySelector('nav.questions-pagination a.next.page-numbers');
+					if (nextLink) {
+						nextLink.click();
+					} else {
+						var target = quizRoot.querySelector('nav.questions-pagination a.page-numbers[href="#page-' + (info.current + 1) + '"]');
+						if (target) target.click();
+					}
+					setTimeout(function () {
+						quizRoot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+					}, 80);
+				});
+			}
+
+			updateQuestionNavBar(quizRoot, qEl, pageInfo);
+		});
+	}
+
+	function updateQuestionNavBar(quizRoot, qEl, pageInfoOpt) {
+		var bar = qEl.querySelector('.cap-quiz-nav-bar');
+		if (!bar) return;
+		var info = pageInfoOpt || getQuizPageInfo(quizRoot);
+		var qPage = parseInt(qEl.getAttribute('data-page'), 10) || info.current;
+		var isLast = qPage >= info.total;
+		var answered = questionHasAnswer(qEl);
+
+		var hint = bar.querySelector('.cap-quiz-nav-hint');
+		var prevBtn = bar.querySelector('.cap-quiz-btn-prev');
+		var nextBtn = bar.querySelector('.cap-quiz-btn-next');
+
+		if (prevBtn) prevBtn.hidden = (qPage <= 1);
+
+		if (answered) {
+			if (hint) {
+				hint.className = 'cap-quiz-nav-hint is-ready';
+				hint.textContent = isLast
+					? '✓ Respuesta seleccionada. Ya puedes finalizar y ver tu calificación.'
+					: '✓ Respuesta seleccionada. Haz clic en Continuar para ir a la pregunta ' + (qPage + 1) + ' de ' + info.total + '.';
+			}
+			if (nextBtn) {
+				nextBtn.hidden = false;
+				nextBtn.classList.toggle('is-finish', isLast);
+				nextBtn.textContent = isLast ? '✓ Finalizar evaluación' : 'Continuar →';
+			}
+		} else {
+			if (hint) {
+				hint.className = 'cap-quiz-nav-hint';
+				hint.textContent = 'Selecciona tu respuesta (pregunta ' + qPage + ' de ' + info.total + ') para habilitar Continuar.';
+			}
+			if (nextBtn) nextBtn.hidden = true;
+		}
+	}
+
 	function boot() {
 		ensureOverviewRouteBanner();
 		renderAdminPreviewBar();
 		initCascadeLesson();
 		applySequentialCurriculumLock();
+		enhanceActiveQuiz();
 		checkRedirectNotice();
 
-		// Observe dynamic DOM updates in LearnPress 4.5 sidebar / content area.
+		// Observe dynamic DOM updates in LearnPress 4.5 sidebar / content / quiz area.
 		var popupRoot = document.getElementById('popup-course') || document.getElementById('learn-press-course');
 		if (popupRoot && window.MutationObserver) {
 			var observer = new MutationObserver(function () {
 				renderAdminPreviewBar();
 				initCascadeLesson();
 				applySequentialCurriculumLock();
+				enhanceActiveQuiz();
 			});
 			observer.observe(popupRoot, { childList: true, subtree: true });
 		}

@@ -205,7 +205,7 @@ class Cap_IA_Course_Player {
 				$course_ui_id   = absint( $course_ui['user_item_id'] );
 				$item_statuses  = $wpdb->get_results(
 					$wpdb->prepare(
-						"SELECT item_id, status, graduation
+						"SELECT item_id, item_type, status, graduation
 						 FROM {$tbl_ui}
 						 WHERE user_id = %d AND ref_id = %d AND (parent_id = %d OR parent_id = 0)",
 						$user_id,
@@ -218,9 +218,15 @@ class Cap_IA_Course_Player {
 				if ( is_array( $item_statuses ) ) {
 					foreach ( $item_statuses as $st ) {
 						$iid    = absint( $st['item_id'] );
+						$itype  = (string) ( $st['item_type'] ?? '' );
 						$status = strtolower( (string) ( $st['status'] ?? '' ) );
 						$grad   = strtolower( (string) ( $st['graduation'] ?? '' ) );
-						if ( 'completed' === $status || 'passed' === $grad || 'finished' === $status ) {
+						if ( 'lp_quiz' === $itype ) {
+							// Quizzes MUST be passed (not merely completed/failed) to unlock the next module!
+							if ( 'passed' === $grad ) {
+								$completed_map[ $iid ] = true;
+							}
+						} elseif ( 'completed' === $status || 'passed' === $grad || 'finished' === $status ) {
 							$completed_map[ $iid ] = true;
 						}
 					}

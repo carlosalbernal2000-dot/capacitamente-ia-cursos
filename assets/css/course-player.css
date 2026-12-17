@@ -852,3 +852,205 @@ li.course-item.cap-seq-locked .cap-seq-lock-ico {
 		position: static;
 	}
 }
+
+/* ==========================================================================
+   V0.7.4: LEARNPRESS 4.5 QUIZ UX FIXES
+   - Restores crisp visible radio/checkbox checked state (fixes Course Builder vs LP CSS conflict)
+   - Highlights selected option row cleanly
+   - Fixes vertically clipped pagination buttons (1 2 3 4 5 6 >)
+   - Styles dynamic "Continuar ->" / "Finalizar evaluación" action bar
+   ========================================================================== */
+
+#learn-press-user-quiz .question .answer-options .answer-option {
+	position: relative;
+	transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+	border-radius: 12px !important;
+	cursor: pointer;
+}
+
+#learn-press-user-quiz .question .answer-options .answer-option:hover {
+	background-color: #f8fafc !important;
+	border-color: #94a3b8 !important;
+}
+
+#learn-press-user-quiz .question .answer-options .answer-option.cap-opt-selected,
+#learn-press-user-quiz .question .answer-options .answer-option:has(input:checked) {
+	background-color: #eef2ff !important;
+	border-color: #4f46e5 !important;
+	box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14) !important;
+}
+
+#learn-press-user-quiz .question .answer-options .answer-option input[type="radio"],
+#learn-press-user-quiz .question .answer-options .answer-option input[type="checkbox"] {
+	position: relative !important;
+	appearance: none !important;
+	-webkit-appearance: none !important;
+	width: 22px !important;
+	height: 22px !important;
+	min-width: 22px !important;
+	border: 2px solid #94a3b8 !important;
+	background: #ffffff !important;
+	cursor: pointer !important;
+	flex-shrink: 0 !important;
+	transition: all 0.15s ease !important;
+}
+
+#learn-press-user-quiz .question .answer-options .answer-option input[type="radio"] {
+	border-radius: 999px !important;
+}
+
+#learn-press-user-quiz .question .answer-options .answer-option input[type="checkbox"] {
+	border-radius: 6px !important;
+}
+
+#learn-press-user-quiz .question .answer-options .answer-option input[type="radio"]:checked,
+#learn-press-user-quiz .question .answer-options .answer-option input[type="checkbox"]:checked {
+	border-color: #4f46e5 !important;
+	background: #4f46e5 !important;
+}
+
+#learn-press-user-quiz .question .answer-options .answer-option input[type="radio"]:checked::before,
+#learn-press-user-quiz .question .answer-options .answer-option input[type="checkbox"]:checked::before {
+	display: none !important;
+	content: none !important;
+}
+
+#learn-press-user-quiz .question .answer-options .answer-option input[type="radio"]:checked::after {
+	content: "" !important;
+	display: block !important;
+	position: absolute !important;
+	top: 50% !important;
+	left: 50% !important;
+	width: 8px !important;
+	height: 8px !important;
+	border-radius: 999px !important;
+	background: #ffffff !important;
+	transform: translate(-50%, -50%) !important;
+	border: none !important;
+}
+
+#learn-press-user-quiz .question .answer-options .answer-option input[type="checkbox"]:checked::after {
+	content: "" !important;
+	display: block !important;
+	position: absolute !important;
+	top: 3px !important;
+	left: 6px !important;
+	width: 5px !important;
+	height: 10px !important;
+	border: solid #ffffff !important;
+	border-width: 0 2.5px 2.5px 0 !important;
+	transform: rotate(45deg) !important;
+	background: transparent !important;
+}
+
+#learn-press-user-quiz .question .answer-options .answer-option label.option-title {
+	cursor: pointer !important;
+	font-weight: 500;
+	color: #0f172a;
+}
+
+/* Fix vertically clipped LearnPress 4.5 pagination buttons (1 2 3 4 5 6 >) */
+#learn-press-user-quiz nav.questions-pagination ul.page-numbers > li .page-numbers {
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	padding: 0 !important;
+	line-height: 1 !important;
+	width: 40px !important;
+	height: 40px !important;
+	border-radius: 10px !important;
+	font-weight: 700 !important;
+}
+
+/* Dynamic Quiz Navigation Bar ("<- Anterior" + "Continuar ->" / "Finalizar evaluación") */
+.cap-quiz-nav-bar {
+	margin: 20px 0 12px;
+	padding: 14px 16px;
+	border-radius: 14px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.cap-quiz-nav-hint {
+	font-size: 13px;
+	color: #64748b;
+	font-weight: 500;
+}
+
+.cap-quiz-nav-hint.is-ready {
+	color: #065f46;
+	font-weight: 600;
+}
+
+.cap-quiz-nav-actions {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-left: auto;
+}
+
+.cap-quiz-btn-prev {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 10px 16px;
+	border-radius: 10px;
+	border: 1px solid #cbd5e1;
+	background: #ffffff;
+	color: #334155;
+	font-size: 13.5px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: all 0.15s ease;
+}
+
+.cap-quiz-btn-prev:hover {
+	background: #f1f5f9;
+	border-color: #94a3b8;
+}
+
+.cap-quiz-btn-next {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 11px 22px;
+	border-radius: 11px;
+	border: none;
+	background: linear-gradient(135deg, #4f46e5, #0891b2);
+	color: #ffffff;
+	font-size: 14px;
+	font-weight: 800;
+	cursor: pointer;
+	box-shadow: 0 8px 20px rgba(79, 70, 229, 0.28);
+	transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.2s ease;
+	animation: capCascadeReveal 0.28s ease;
+}
+
+.cap-quiz-btn-next:hover {
+	transform: translateY(-1px);
+	box-shadow: 0 10px 24px rgba(79, 70, 229, 0.36);
+}
+
+.cap-quiz-btn-next.is-finish {
+	background: linear-gradient(135deg, #10b981, #059669);
+	box-shadow: 0 8px 20px rgba(5, 150, 105, 0.28);
+}
+
+.cap-quiz-retake-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 0 14px;
+	padding: 8px 14px;
+	border-radius: 10px;
+	background: #ecfeff;
+	border: 1px solid #a5f3fc;
+	color: #155e75;
+	font-size: 13px;
+	font-weight: 600;
+}
