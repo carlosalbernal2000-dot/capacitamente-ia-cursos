@@ -18,6 +18,14 @@ class Cap_IA_Course_Updater {
 		add_action( 'wp_ajax_cap_ia_apply_course_update', array( __CLASS__, 'handle_apply_update' ) );
 	}
 
+	private static function save_post_or_fail( $post ) {
+		$saved = wp_update_post( $post, true );
+		if ( is_wp_error( $saved ) || ! $saved ) {
+			wp_send_json_error( array( 'message' => is_wp_error( $saved ) ? $saved->get_error_message() : 'No se pudo guardar la actualización.' ), 500 );
+		}
+		return $saved;
+	}
+
 	/**
 	 * Helper: fetch full structured snapshot of an existing LearnPress course.
 	 *
@@ -418,6 +426,7 @@ class Cap_IA_Course_Updater {
 	 * AJAX: Apply a human-approved update natively into LearnPress.
 	 */
 	public static function handle_apply_update() {
+		$request_started = microtime( true );
 		if ( ! cap_ia_user_can_access() ) {
 			wp_send_json_error( array( 'message' => 'No tienes permisos para aplicar cambios.' ), 403 );
 		}
@@ -427,11 +436,17 @@ class Cap_IA_Course_Updater {
 		$raw  = isset( $_POST['payload'] ) ? wp_unslash( $_POST['payload'] ) : '';
 		$data = json_decode( $raw, true );
 
-		if ( ! is_array( $data ) || empty( $data['course_id'] ) || empty( $data['target_type'] ) || empty( $data['propuesta'] ) ) {
+		if ( ! is_array( $data ) || empty( $data['course_id'] ) || empty( $data['target_type'] ) || empty( $data['propuesta'] ) || ! is_array( $data['propuesta'] ) ) {
 			wp_send_json_error( array( 'message' => 'Datos de actualización incompletos.' ), 400 );
 		}
 
 		$course_id   = absint( $data['course_id'] );
+		if ( 'approved' !== ( $data['approval'] ?? '' ) ) {
+			wp_send_json_error( array( 'message' => 'Debes aprobar explícitamente la propuesta antes de aplicar cambios.' ), 400 );
+		}
+		if ( ! current_user_can( 'edit_post', $course_id ) ) {
+			wp_send_json_error( array( 'message' => 'No tienes permisos para editar este curso.' ), 403 );
+		}
 		$target_type = sanitize_key( (string) $data['target_type'] );
 		$item_id     = absint( $data['item_id'] ?? 0 );
 		$propuesta   = $data['propuesta'];
@@ -441,6 +456,13 @@ class Cap_IA_Course_Updater {
 		if ( ! $course_post || 'lp_course' !== $course_post->post_type ) {
 			wp_send_json_error( array( 'message' => 'Curso no encontrado en LearnPress.' ), 404 );
 		}
+		if ( in_array( $target_type, array( 'lesson', 'quiz' ), true ) ) {
+			$snapshot = self::get_course_snapshot( $course_id );
+			$belongs = ! is_wp_error( $snapshot ) && ( 'lesson' === $target_type ? self::find_lesson_in_snapshot( $snapshot, $item_id ) : self::find_quiz_in_snapshot( $snapshot, $item_id ) );
+			if ( ! $belongs || ! current_user_can( 'edit_post', $item_id ) ) {
+				wp_send_json_error( array( 'message' => 'El elemento no pertenece al curso o no tienes permisos para editarlo.' ), 403 );
+			}
+		}
 
 		$summary_msg = '';
 		$detail_note = '';
@@ -449,7 +471,7 @@ class Cap_IA_Course_Updater {
 			$new_title = sanitize_text_field( (string) ( $propuesta['nombre'] ?? $course_post->post_title ) );
 			$new_desc  = wp_kses_post( wpautop( (string) ( $propuesta['descripcion'] ?? '' ) ) );
 
-			wp_update_post(
+			self::save_post_or_fail(
 				array(
 					'ID'           => $course_id,
 					'post_title'   => '' !== trim( $new_title ) ? $new_title : $course_post->post_title,
@@ -498,7 +520,7 @@ class Cap_IA_Course_Updater {
 					'</div>';
 			}
 
-			wp_update_post(
+			self::save_post_or_fail(
 				array(
 					'ID'           => $item_id,
 					'post_title'   => '' !== trim( $l_title ) ? $l_title : $lesson_post->post_title,
@@ -518,7 +540,7 @@ class Cap_IA_Course_Updater {
 			$q_title = sanitize_text_field( (string) ( $propuesta['titulo'] ?? $quiz_post->post_title ) );
 			$q_intro = wp_kses_post( wpautop( (string) ( $propuesta['instrucciones'] ?? '' ) ) );
 
-			wp_update_post(
+			self::save_post_or_fail(
 				array(
 					'ID'           => $item_id,
 					'post_title'   => '' !== trim( $q_title ) ? $q_title : $quiz_post->post_title,
@@ -759,6 +781,7 @@ class Cap_IA_Course_Updater {
 		// Refresh LearnPress internal caches & log metric for thesis evaluation.
 		clean_post_cache( $course_id );
 		wp_update_post( array( 'ID' => $course_id ) );
+		$total_seconds = Cap_IA_Metrics_Logger::completed_seconds( $metrics, $request_started );
 
 		Cap_IA_Metrics_Logger::record(
 			array(
@@ -767,7 +790,7 @@ class Cap_IA_Course_Updater {
 				'course_id'     => $course_id,
 				'course_title'  => get_the_title( $course_id ),
 				'detail'        => $detail_note,
-				'total_seconds' => absint( $metrics['total_seconds'] ?? 0 ),
+				'total_seconds' => $total_seconds,
 				'ai_ms'         => absint( $metrics['ai_generation_ms'] ?? 0 ),
 				'tokens'        => absint( $metrics['total_tokens'] ?? 0 ),
 				'regenerations' => absint( $metrics['regenerations'] ?? 0 ),
@@ -777,6 +800,7 @@ class Cap_IA_Course_Updater {
 		wp_send_json_success(
 			array(
 				'course_id'          => $course_id,
+				'total_seconds'      => $total_seconds,
 				'course_title'       => get_the_title( $course_id ),
 				'message'            => $summary_msg,
 				'course_builder_url' => home_url( '/course-builder/courses/' . $course_id ),

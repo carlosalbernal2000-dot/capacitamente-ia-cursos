@@ -15,6 +15,68 @@ class Cap_IA_Resources_Generator {
 	public static function init() {
 		add_action( 'wp_ajax_cap_ia_generate_resource', array( __CLASS__, 'handle_generate_resource' ) );
 		add_action( 'wp_ajax_cap_ia_attach_resource', array( __CLASS__, 'handle_attach_resource' ) );
+		add_action( 'wp_ajax_cap_ia_complete_resource', array( __CLASS__, 'handle_complete_resource' ) );
+	}
+
+	/** Validate editing permission and course/lesson ownership on every write. */
+	private static function validate_target( $course_id, $lesson_id ) {
+		if ( 'lp_course' !== get_post_type( $course_id ) || ! current_user_can( 'edit_post', $course_id ) ) {
+			wp_send_json_error( array( 'message' => 'No tienes permisos para editar este curso.' ), 403 );
+		}
+		if ( $lesson_id > 0 ) {
+			global $wpdb;
+			$belongs = $wpdb->get_var( $wpdb->prepare( "SELECT si.item_id FROM {$wpdb->prefix}learnpress_section_items si INNER JOIN {$wpdb->prefix}learnpress_sections s ON s.section_id = si.section_id WHERE s.section_course_id = %d AND si.item_id = %d AND si.item_type = 'lp_lesson' LIMIT 1", $course_id, $lesson_id ) );
+			if ( ! $belongs || ! current_user_can( 'edit_post', $lesson_id ) ) {
+				wp_send_json_error( array( 'message' => 'La lección no pertenece al curso o no tienes permisos para editarla.' ), 403 );
+			}
+		}
+	}
+
+	private static function operation_key( $operation_id ) {
+		return 'cap_ia_resource_' . get_current_user_id() . '_' . $operation_id;
+	}
+
+	private static function approved_operation() {
+		if ( 'approved' !== ( $_POST['approval'] ?? '' ) ) {
+			wp_send_json_error( array( 'message' => 'Debes aprobar el recurso antes de entregarlo.' ), 400 );
+		}
+		$operation_id = sanitize_key( wp_unslash( $_POST['operation_id'] ?? '' ) );
+		$operation = get_transient( self::operation_key( $operation_id ) );
+		if ( ! is_array( $operation ) || (int) $operation['course_id'] !== absint( $_POST['course_id'] ?? 0 ) || (int) $operation['lesson_id'] !== absint( $_POST['lesson_id'] ?? 0 ) ) {
+			wp_send_json_error( array( 'message' => 'La sesión del recurso expiró o no corresponde al curso. Genera nuevamente el recurso.' ), 409 );
+		}
+		self::validate_target( $operation['course_id'], $operation['lesson_id'] );
+		return $operation_id;
+	}
+
+	/** One completed task even when the same resource is downloaded and attached. */
+	private static function record_completion( $operation_id, $request_started, $detail ) {
+		return Cap_IA_Metrics_Logger::record( array(
+			'mode' => 'ia', 'task_type' => 'generar_recurso',
+			'course_id' => absint( $_POST['course_id'] ?? 0 ),
+			'course_title' => get_the_title( absint( $_POST['course_id'] ?? 0 ) ),
+			'detail' => $detail,
+			'total_seconds' => Cap_IA_Metrics_Logger::completed_seconds( $_POST, $request_started ),
+			'ai_ms' => absint( $_POST['ai_generation_ms'] ?? 0 ),
+			'tokens' => absint( $_POST['total_tokens'] ?? 0 ),
+			'regenerations' => absint( $_POST['regenerations'] ?? 0 ),
+			'operation_id' => $operation_id,
+		) );
+	}
+
+	public static function handle_complete_resource() {
+		$request_started = microtime( true );
+		if ( ! cap_ia_user_can_access() ) {
+			wp_send_json_error( array( 'message' => 'Sin permisos.' ), 403 );
+		}
+		check_ajax_referer( 'cap_ia_ajax_nonce', 'nonce' );
+		$operation_id = self::approved_operation();
+		$delivery = sanitize_key( wp_unslash( $_POST['delivery'] ?? '' ) );
+		if ( ! in_array( $delivery, array( 'download_txt', 'print_pdf' ), true ) || '' === trim( (string) ( $_POST['contenido'] ?? '' ) ) ) {
+			wp_send_json_error( array( 'message' => 'Entrega de recurso no válida.' ), 400 );
+		}
+		$record = self::record_completion( $operation_id, $request_started, sanitize_text_field( wp_unslash( $_POST['titulo'] ?? 'Recurso educativo' ) ) . ( 'print_pdf' === $delivery ? ' (preparado para imprimir / PDF)' : ' (descarga TXT)' ) );
+		wp_send_json_success( array( 'total_seconds' => $record['total_seconds'] ) );
 	}
 
 	/**
@@ -45,6 +107,7 @@ class Cap_IA_Resources_Generator {
 		$lesson_id     = isset( $_POST['lesson_id'] ) ? absint( $_POST['lesson_id'] ) : 0;
 		$resource_type = isset( $_POST['resource_type'] ) ? sanitize_key( wp_unslash( $_POST['resource_type'] ) ) : 'guia_estudio';
 		$notes         = isset( $_POST['notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['notes'] ) ) : '';
+		self::validate_target( $course_id, $lesson_id );
 
 		$types = self::get_resource_types();
 		if ( ! array_key_exists( $resource_type, $types ) ) {
@@ -129,8 +192,15 @@ class Cap_IA_Resources_Generator {
 			wp_send_json_error( array( 'message' => 'La IA devolvió una respuesta incompleta. Intenta nuevamente.' ), 500 );
 		}
 
+		$operation_id = sanitize_key( wp_unslash( $_POST['operation_id'] ?? '' ) );
+		$previous = $operation_id ? get_transient( self::operation_key( $operation_id ) ) : false;
+		if ( ! is_array( $previous ) || (int) $previous['course_id'] !== $course_id || (int) $previous['lesson_id'] !== $lesson_id ) {
+			$operation_id = wp_generate_uuid4();
+		}
+		set_transient( self::operation_key( $operation_id ), array( 'course_id' => $course_id, 'lesson_id' => $lesson_id ), 4 * HOUR_IN_SECONDS );
 		wp_send_json_success(
 			array(
+				'operation_id' => $operation_id,
 				'resource'      => array(
 					'titulo'    => sanitize_text_field( (string) ( $parsed['titulo'] ?? $context_title ) ),
 					'resumen'   => sanitize_text_field( (string) ( $parsed['resumen'] ?? '' ) ),
@@ -151,21 +221,19 @@ class Cap_IA_Resources_Generator {
 	 * AJAX: Save approved resource as a downloadable .txt file in WP uploads and attach to LearnPress Materials (if table exists).
 	 */
 	public static function handle_attach_resource() {
+		$request_started = microtime( true );
 		if ( ! cap_ia_user_can_access() ) {
 			wp_send_json_error( array( 'message' => 'No tienes permisos para guardar recursos.' ), 403 );
 		}
 
 		check_ajax_referer( 'cap_ia_ajax_nonce', 'nonce' );
+		$operation_id = self::approved_operation();
 
 		$course_id     = isset( $_POST['course_id'] ) ? absint( $_POST['course_id'] ) : 0;
 		$lesson_id     = isset( $_POST['lesson_id'] ) ? absint( $_POST['lesson_id'] ) : 0;
 		$resource_type = isset( $_POST['resource_type'] ) ? sanitize_key( wp_unslash( $_POST['resource_type'] ) ) : 'guia_estudio';
 		$titulo        = isset( $_POST['titulo'] ) ? sanitize_text_field( wp_unslash( $_POST['titulo'] ) ) : 'Recurso educativo';
 		$contenido     = isset( $_POST['contenido'] ) ? wp_unslash( $_POST['contenido'] ) : '';
-		$total_secs    = isset( $_POST['total_seconds'] ) ? absint( $_POST['total_seconds'] ) : 0;
-		$ai_ms         = isset( $_POST['ai_generation_ms'] ) ? absint( $_POST['ai_generation_ms'] ) : 0;
-		$tokens        = isset( $_POST['total_tokens'] ) ? absint( $_POST['total_tokens'] ) : 0;
-		$regens        = isset( $_POST['regenerations'] ) ? absint( $_POST['regenerations'] ) : 0;
 
 		if ( $course_id <= 0 || 'lp_course' !== get_post_type( $course_id ) ) {
 			wp_send_json_error( array( 'message' => 'Curso no válido.' ), 400 );
@@ -232,22 +300,7 @@ class Cap_IA_Resources_Generator {
 			}
 		}
 
-		// Record metric for thesis evaluation (Preparación de recursos).
-		if ( class_exists( 'Cap_IA_Metrics_Logger' ) ) {
-			Cap_IA_Metrics_Logger::record(
-				array(
-					'mode'          => 'ia',
-					'task_type'     => 'generar_recurso',
-					'course_id'     => $course_id,
-					'course_title'  => get_the_title( $course_id ),
-					'detail'        => $titulo . ' (' . $resource_type . ')',
-					'total_seconds' => $total_secs,
-					'ai_ms'         => $ai_ms,
-					'tokens'        => $tokens,
-					'regenerations' => $regens,
-				)
-			);
-		}
+		$record = self::record_completion( $operation_id, $request_started, $titulo . ' (' . $resource_type . ')' );
 
 		$msg = $attached_to_lp
 			? 'Recurso guardado en el servidor y adjuntado automáticamente a Materiales descargables de LearnPress.'
@@ -256,6 +309,7 @@ class Cap_IA_Resources_Generator {
 		wp_send_json_success(
 			array(
 				'message'        => $msg,
+				'total_seconds'  => $record['total_seconds'],
 				'file_url'       => $file_url,
 				'filename'       => $filename,
 				'attached_to_lp' => $attached_to_lp,

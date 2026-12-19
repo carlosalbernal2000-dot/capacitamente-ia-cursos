@@ -890,6 +890,14 @@ class Cap_IA_Course_Player {
 			'</section>';
 		}
 
+		$activity = trim( (string) ( $lesson['actividad'] ?? '' ) );
+		if ( '' !== $activity ) {
+			$step_idx = count( $steps );
+			$steps[] = '<section class="cap-step" data-step-index="' . $step_idx . '" data-step-code="Actividad" data-step-type="activity">' .
+				'<div class="cap-step-head"><span class="cap-step-badge">Actividad autoguiada</span><h3 class="cap-step-title">Aplica lo aprendido</h3></div>' .
+				'<div class="cap-step-body">' . wp_kses_post( wpautop( $activity ) ) . '</div></section>';
+		}
+
 		return '<div class="cap-cascade-lesson" data-cap-cascade="1" data-lesson-kind="lesson">' .
 			implode( "\n", $steps ) .
 		'</div>';

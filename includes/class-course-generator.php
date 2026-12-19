@@ -75,7 +75,7 @@ class Cap_IA_Course_Generator {
 		$system_prompt = $inst_ctx . "\n\n" .
 			"MODALIDAD 100% ONLINE ASÍNCRONA (REGLA ESTRICTA): Todos los cursos son 100% en línea, autoguiados y de lectura didáctica + evaluación en plataforma. " .
 			"NO hay clases en vivo, NO hay aulas presenciales, NO hay docentes recibiendo deberes ni exposiciones. " .
-			"PROHIBIDO mandar tareas externas, investigaciones aparte, informes, ensayos, debates en clase ni decir 'presenta a la clase' o 'comparte con tus compañeros'. Todo el aprendizaje ocurre leyendo el contenido didáctico dentro de la plataforma y respondiendo la evaluación del módulo.\n\n" .
+			"PROHIBIDO mandar tareas externas, investigaciones aparte, informes, ensayos, debates en clase ni decir 'presenta a la clase' o 'comparte con tus compañeros'. Incluye actividades autoguiadas de aplicación que se resuelvan dentro de la lección, con una solución orientativa para autoevaluarse, sin entregas ni intervención docente.\n\n" .
 			"INSTRUCCIÓN CRÍTICA DE FORMATO: Debes responder EXCLUSIVAMENTE con un objeto JSON válido (sin texto adicional ni bloques markdown ```). " .
 			"Todo el contenido debe estar redactado en español claro, educativo, estructurado y listo para revisión por un especialista antes de publicar en LearnPress.";
 
@@ -123,6 +123,7 @@ class Cap_IA_Course_Generator {
 			"   - \"secciones_teoricas\": Exactamente 3 partes teóricas progresivas numeradas (ej. para Unidad 1 Lección 1: códigos \"1.1.1\", \"1.1.2\", \"1.1.3\"). Cada parte teórica debe tener \"codigo\", \"titulo\", \"contenido\" (explicación sustancial, clara, didáctica con ejemplos concretos explicados en el propio texto, 2 párrafos) y \"punto_clave\" (idea esencial o regla clave que se evaluará después).\n" .
 			"   - \"prompt_visual\": Breve descripción visual (1 frase concreta) de una ilustración educativa sin texto ideal para acompañar esta lección.\n" .
 			"   - \"sintesis\": Arreglo de 3 a 4 ideas clave concisas en forma de lista de repaso (para leer y afianzar lo aprendido antes de la evaluación; NUNCA tareas ni deberes).\n" .
+			"   - \"actividad\": Un ejercicio autoguiado concreto basado en la teoría de esta lección, realizable dentro de la plataforma, con instrucciones y solución orientativa para comprobar la respuesta. No requiere entregas.\n" .
 			"4. {$quiz_rule}\n" .
 			"5. Devuelve EXACTAMENTE esta estructura JSON:\n" .
 			"{\n" .
@@ -156,7 +157,8 @@ class Cap_IA_Course_Generator {
 			"            {\"codigo\": \"1.1.2\", \"titulo\": \"Componentes o funcionamiento...\", \"contenido\": \"Explicación detallada paso a paso...\", \"punto_clave\": \"Idea clave 2\"},\n" .
 			"            {\"codigo\": \"1.1.3\", \"titulo\": \"Casos reales y aplicaciones...\", \"contenido\": \"Ejemplos ilustrativos y buenas prácticas...\", \"punto_clave\": \"Idea clave 3\"}\n" .
 			"          ],\n" .
-			"          \"sintesis\": [\"Idea clave 1 que resume el concepto principal\", \"Idea clave 2 para recordar\", \"Idea clave 3 útil para la evaluación\"]\n" .
+			"          \"sintesis\": [\"Idea clave 1 que resume el concepto principal\", \"Idea clave 2 para recordar\", \"Idea clave 3 útil para la evaluación\"],\n" .
+			"          \"actividad\": \"Ejercicio de aplicación autoguiado: instrucciones, caso o pregunta y solución orientativa para autoevaluarse dentro de la lección.\"\n" .
 			"        }\n" .
 			"      ],\n" .
 			"      {$quiz_spec}\n" .
@@ -240,7 +242,7 @@ class Cap_IA_Course_Generator {
 			$user_prompt = "Regenera y mejora ÚNICAMENTE la Unidad {$unit_index} del curso sobre '{$tema}' (Público: {$publico}, Nivel: {$nivel}).\n" .
 				( '' !== $instruccion ? "Indicación del especialista: {$instruccion}\n" : "Mejora la introducción didáctica, profundiza las 3 secciones teóricas con ejemplos claros, incluye una síntesis clave de lectura (SIN tareas ni actividades presenciales) y asegura que las preguntas de la evaluación nazcan directamente de la teoría.\n" ) .
 				"Versión anterior de la unidad:\n{$current_raw}\n\n" .
-				"Conserva exactamente la misma estructura JSON de unidad (titulo, descripcion, lecciones[{titulo, duracion_min, introduccion, prompt_visual, secciones_teoricas[{codigo, titulo, contenido, punto_clave}], sintesis[\"Idea clave 1\", \"Idea clave 2\", \"Idea clave 3\"]}], evaluacion{titulo, instrucciones, preguntas[...]} o null si no tenía evaluación).";
+				"Conserva exactamente la misma estructura JSON de unidad (titulo, descripcion, lecciones[{titulo, duracion_min, introduccion, prompt_visual, secciones_teoricas[{codigo, titulo, contenido, punto_clave}], sintesis[\"Idea clave 1\", \"Idea clave 2\", \"Idea clave 3\"], actividad}], evaluacion{titulo, instrucciones, preguntas[...]} o null si no tenía evaluación). Incluye una actividad autoguiada por lección con instrucciones y solución orientativa, sin entregas ni tareas externas.";
 		}
 
 		$result = Cap_IA_Client::generate(

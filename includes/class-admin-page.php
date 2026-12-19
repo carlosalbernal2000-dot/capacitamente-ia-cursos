@@ -797,7 +797,7 @@ class Cap_IA_Admin_Page {
 		<!-- 1-Click Transform to Didactic Cascade Modal -->
 		<div id="cap-cat-cascade-modal" class="cap-cat-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="cap-cat-casc-title">
 			<div class="cap-cat-modal-backdrop" data-close-casc-modal="1"></div>
-			<div class="cap-cat-modal-dialog" style="max-width:560px;">
+			<div class="cap-cat-modal-dialog" style="max-width:960px;">
 				<button type="button" class="cap-cat-modal-close" data-close-casc-modal="1" aria-label="Cerrar">
 					<span class="dashicons dashicons-no-alt"></span>
 				</button>
@@ -810,7 +810,7 @@ class Cap_IA_Admin_Page {
 				</div>
 				<div class="cap-cat-modal-content">
 					<p class="cap-cb-muted" style="margin-top:0;">
-						La IA transformará las lecciones de este curso al recorrido interactivo en cascada 100% en línea (<strong>Presentación → Introducción → 1.1, 1.2, 1.3 → Síntesis clave</strong>), sin tareas ni actividades presenciales, alineando la teoría con las preguntas de evaluación existentes.
+						Genera propuestas de lecciones en cascada con teoría, síntesis y actividad autoguiada. Revisa y edita cada propuesta antes de aprobarla. Las lecciones rechazadas conservan su contenido actual. Las opciones del curso se aplican al aprobar la primera lección.
 					</p>
 					<div style="display:flex;flex-direction:column;gap:8px;margin:12px 0;">
 						<label class="cap-cb-check-label">
@@ -835,12 +835,13 @@ class Cap_IA_Admin_Page {
 						<div id="cap-casc-progress-log" class="cap-cascade-progress-log"></div>
 					</div>
 					<div id="cap-casc-result" class="cap-cb-alert is-success" hidden></div>
+					<div id="cap-casc-review" class="cap-cascade-review" hidden></div>
 					<div class="cap-cat-modal-actions" style="margin-top:14px;">
 						<button type="button" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" data-close-casc-modal="1">Cerrar</button>
 						<a href="#" id="cap-casc-open-course" class="cap-cb-btn cap-cb-btn-outline cap-cb-btn-sm" target="_blank" rel="noopener" hidden>Abrir curso en vivo ↗</a>
 						<button type="button" class="cap-cb-btn cap-cb-btn-primary cap-cb-btn-sm" id="cap-casc-run-btn">
 							<span class="dashicons dashicons-superhero-alt"></span>
-							<span>Transformar ahora con IA</span>
+							<span>Generar propuestas para revisar</span>
 						</button>
 					</div>
 				</div>

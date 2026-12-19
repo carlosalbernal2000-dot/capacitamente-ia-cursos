@@ -28,7 +28,7 @@ function Build-PluginZip {
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-    $ExcludeTop = @(".git", ".github", ".gitignore", "dist", "scripts", "README.md")
+    $ExcludeTop = @(".git", ".github", ".gitignore", "dist", "scripts", "tests", "README.md")
     $Zip = [System.IO.Compression.ZipFile]::Open($ZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
     try {
         $Files = Get-ChildItem -Path $RepoRoot -Recurse -File | Where-Object {

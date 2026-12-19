@@ -11,6 +11,12 @@ class Cap_IA_Metrics_Logger {
 
 	const OPTION_KEY = 'cap_ia_metrics_records';
 
+	/** Include persistence time, measured on this server, in the completed task. */
+	public static function completed_seconds( $metrics, $request_started ) {
+		$client_ms = isset( $metrics['elapsed_ms'] ) ? max( 0, (float) $metrics['elapsed_ms'] ) : absint( $metrics['total_seconds'] ?? 0 ) * 1000;
+		return max( 1, (int) ceil( $client_ms / 1000 + max( 0, microtime( true ) - $request_started ) ) );
+	}
+
 	/**
 	 * Register admin-post handlers (manual baseline save, delete record, CSV export).
 	 */
@@ -41,6 +47,14 @@ class Cap_IA_Metrics_Logger {
 	 */
 	public static function record( $record ) {
 		$records = self::get_all();
+		$operation_id = sanitize_key( (string) ( $record['operation_id'] ?? '' ) );
+		if ( '' !== $operation_id ) {
+			foreach ( $records as $existing ) {
+				if ( ( $existing['operation_id'] ?? '' ) === $operation_id && (int) $existing['user_id'] === get_current_user_id() ) {
+					return $existing;
+				}
+			}
+		}
 
 		$entry = array(
 			'id'            => uniqid( 'capm_', true ),
@@ -55,6 +69,7 @@ class Cap_IA_Metrics_Logger {
 			'ai_ms'         => absint( $record['ai_ms'] ?? 0 ),
 			'tokens'        => absint( $record['tokens'] ?? 0 ),
 			'regenerations' => absint( $record['regenerations'] ?? 0 ),
+			'operation_id'  => $operation_id,
 		);
 
 		$records[] = $entry;
@@ -64,6 +79,7 @@ class Cap_IA_Metrics_Logger {
 		}
 
 		update_option( self::OPTION_KEY, $records, false );
+		return $entry;
 	}
 
 	/**

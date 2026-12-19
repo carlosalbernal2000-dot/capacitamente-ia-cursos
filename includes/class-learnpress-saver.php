@@ -170,6 +170,7 @@ class Cap_IA_LearnPress_Saver {
 	 * AJAX: Save approved proposal into LearnPress as a DRAFT lp_course with sections, lessons & quizzes.
 	 */
 	public static function handle_save_draft() {
+		$request_started = microtime( true );
 		if ( ! cap_ia_user_can_access() ) {
 			wp_send_json_error( array( 'message' => 'No tienes permisos para guardar cursos.' ), 403 );
 		}
@@ -183,11 +184,19 @@ class Cap_IA_LearnPress_Saver {
 		$payload_raw = isset( $_POST['payload'] ) ? wp_unslash( $_POST['payload'] ) : '';
 		$data        = json_decode( $payload_raw, true );
 
-		if ( ! is_array( $data ) || empty( $data['general'] ) || empty( $data['unidades'] ) ) {
+		if ( ! is_array( $data ) || empty( $data['general'] ) || empty( $data['unidades'] ) || ! is_array( $data['unidades'] ) ) {
 			wp_send_json_error( array( 'message' => 'Datos de propuesta incompletos o inválidos.' ), 400 );
 		}
 
 		$general = $data['general'];
+		if ( ! is_array( $general ) || 'approved' !== ( $general['_status'] ?? '' ) ) {
+			wp_send_json_error( array( 'message' => 'Debes aprobar la información general antes de guardar o publicar.' ), 400 );
+		}
+		foreach ( $data['unidades'] as $unit ) {
+			if ( ! is_array( $unit ) || 'approved' !== ( $unit['_status'] ?? '' ) ) {
+				wp_send_json_error( array( 'message' => 'Solo se pueden guardar unidades aprobadas explícitamente. Revisa las unidades pendientes o rechazadas.' ), 400 );
+			}
+		}
 		$params  = isset( $data['params'] ) && is_array( $data['params'] ) ? $data['params'] : array();
 		$metrics = isset( $data['metrics'] ) && is_array( $data['metrics'] ) ? $data['metrics'] : array();
 
@@ -195,7 +204,7 @@ class Cap_IA_LearnPress_Saver {
 			array_filter(
 				$data['unidades'],
 				function ( $u ) {
-					return is_array( $u ) && ( ! isset( $u['_status'] ) || 'rejected' !== $u['_status'] );
+				return is_array( $u ) && 'approved' === ( $u['_status'] ?? '' );
 				}
 			)
 		);
@@ -707,6 +716,10 @@ class Cap_IA_LearnPress_Saver {
 		// Trigger LearnPress internal refresh hooks so Course Builder shows exact counts immediately.
 		clean_post_cache( $course_id );
 		wp_update_post( array( 'ID' => $course_id ) );
+		$total_seconds = Cap_IA_Metrics_Logger::completed_seconds( $metrics, $request_started );
+		$course_meta = get_post_meta( $course_id, '_cap_ia_meta', true );
+		$course_meta['total_seconds'] = $total_seconds;
+		update_post_meta( $course_id, '_cap_ia_meta', $course_meta );
 
 		// Record creation metric for Before/After thesis evaluation.
 		if ( class_exists( 'Cap_IA_Metrics_Logger' ) ) {
@@ -717,7 +730,7 @@ class Cap_IA_LearnPress_Saver {
 					'course_id'     => $course_id,
 					'course_title'  => $course_title,
 					'detail'        => sprintf( '%d unidades, %d lecciones, %d cuestionarios', $sections_created, $lessons_created, $quizzes_created ),
-					'total_seconds' => isset( $metrics['total_seconds'] ) ? absint( $metrics['total_seconds'] ) : 0,
+					'total_seconds' => $total_seconds,
 					'ai_ms'         => isset( $metrics['ai_generation_ms'] ) ? absint( $metrics['ai_generation_ms'] ) : 0,
 					'tokens'        => isset( $metrics['total_tokens'] ) ? absint( $metrics['total_tokens'] ) : 0,
 					'regenerations' => isset( $metrics['regenerations'] ) ? absint( $metrics['regenerations'] ) : 0,
@@ -733,6 +746,7 @@ class Cap_IA_LearnPress_Saver {
 		wp_send_json_success(
 			array(
 				'course_id'         => $course_id,
+				'total_seconds'     => $total_seconds,
 				'course_title'      => $course_title,
 				'post_status'       => $post_status,
 				'sections_created'  => $sections_created,

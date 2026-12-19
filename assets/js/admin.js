@@ -191,24 +191,23 @@
 		function startTimer() {
 			if (state.timerId) clearInterval(state.timerId);
 			state.startTs = Date.now();
+			state.completedSeconds = null;
 			if (timerBadge) timerBadge.hidden = false;
 			if (timerText) timerText.textContent = '00:00';
 			state.timerId = setInterval(function () {
-				var secs = Math.floor((Date.now() - state.startTs) / 1000);
-				if (timerText) timerText.textContent = formatTime(secs);
+				if (timerText) timerText.textContent = formatTime(getElapsedSeconds());
 			}, 1000);
 		}
-
-		function stopTimer() {
-			if (state.timerId) {
-				clearInterval(state.timerId);
-				state.timerId = null;
-			}
+		function stopTimer(seconds) {
+			state.completedSeconds = typeof seconds === 'number' ? seconds : getElapsedSeconds();
+			if (state.timerId) { clearInterval(state.timerId); state.timerId = null; }
+			if (timerText) timerText.textContent = formatTime(state.completedSeconds);
 		}
-
+		function getElapsedMilliseconds() {
+			return state.completedSeconds != null ? state.completedSeconds * 1000 : (state.startTs ? Math.max(0, Date.now() - state.startTs) : 0);
+		}
 		function getElapsedSeconds() {
-			if (!state.startTs) return 0;
-			return Math.max(1, Math.floor((Date.now() - state.startTs) / 1000));
+			return state.completedSeconds != null ? state.completedSeconds : (state.startTs ? Math.max(1, Math.ceil(getElapsedMilliseconds() / 1000)) : 0);
 		}
 
 		form.addEventListener('submit', function (e) {
@@ -268,6 +267,7 @@
 			};
 
 			startTimer();
+			reviewWorkspace.hidden = true;
 			btnGenerate.disabled = true;
 			var origBtnHtml = btnGenerate.innerHTML;
 			btnGenerate.textContent = 'Generando propuesta con IA...';
@@ -463,6 +463,7 @@
 							state.covers.push(item);
 							state.selectedCoverId = item.attachment_id;
 							state.params.cover_attachment_id = item.attachment_id;
+							markCreatePending();
 							done++;
 							renderGeneralBlock();
 						} else {
@@ -511,6 +512,7 @@
 				}
 				state.selectedCoverId = att.id;
 				state.params.cover_attachment_id = att.id;
+				markCreatePending();
 				state.coverStatusMsg = '✓ Imagen manual seleccionada desde Medios.';
 				renderGeneralBlock();
 			});
@@ -541,6 +543,7 @@
 					if (json && json.success && json.data && json.data.attachment_id) {
 						lec.imagen_id = parseInt(json.data.attachment_id, 10);
 						lec.imagen_url = json.data.url || '';
+						markCreatePending(uIdx);
 						lec._imgError = '';
 					} else {
 						lec._imgError = (json && json.data && json.data.message) ? json.data.message : 'No se pudo generar la ilustración.';
@@ -591,6 +594,7 @@
 				if (!att || !att.id) return;
 				lec.imagen_id = att.id;
 				lec.imagen_url = (att.sizes && att.sizes.large && att.sizes.large.url) ? att.sizes.large.url : att.url;
+				markCreatePending(uIdx);
 				lec._imgError = '';
 				renderUnitsBlocks();
 			});
@@ -746,6 +750,8 @@
 							'<label>Síntesis clave de la lección — 1 punto por línea (Paso final de lectura)</label>' +
 							'<textarea rows="3" data-u="' + uIdx + '" data-l="' + lIdx + '" data-llist="sintesis" placeholder="Idea clave 1&#10;Idea clave 2&#10;Idea clave 3">' + escapeHtml(arrayToLines(lec.sintesis)) + '</textarea>' +
 						'</div>' +
+						'<div class="cap-cb-field"><label>Actividad autoguiada: instrucciones y solución orientativa</label>' +
+							'<textarea rows="5" data-u="' + uIdx + '" data-l="' + lIdx + '" data-lfield="actividad" placeholder="Ejercicio dentro de la lección, sin entregas externas...">' + escapeHtml(lec.actividad || '') + '</textarea></div>' +
 					'</div>';
 				}).join('');
 
@@ -909,6 +915,17 @@
 				return;
 			}
 
+			var changedBlock = el.dataset.u !== undefined ? state.proposal.unidades[parseInt(el.dataset.u, 10)] : g;
+			if (el.matches('input[data-gfield], textarea[data-gfield], [data-gpres], [data-glist], [data-gfaqs], [data-u]')) {
+				if (changedBlock) changedBlock._status = 'pending';
+				var card = el.closest('.cap-cb-review-card');
+				if (card) {
+					card.className = 'cap-cb-card cap-cb-review-card is-pending';
+					var pill = card.querySelector('.cap-cb-card-head .cap-cb-count-pill');
+					if (pill) { pill.className = 'cap-cb-count-pill is-pending'; pill.textContent = 'Pendiente de revisión'; }
+				}
+				updateCounters();
+			}
 			if (el.dataset.gfield) {
 				g[el.dataset.gfield] = el.value;
 			} else if (el.dataset.gpres) {
@@ -1020,10 +1037,12 @@
 				var cid = parseInt(btn.getAttribute('data-cover-id'), 10) || 0;
 				state.selectedCoverId = cid;
 				state.params.cover_attachment_id = cid;
+				markCreatePending();
 				renderGeneralBlock();
 			} else if (action === 'clear-cover') {
 				state.selectedCoverId = 0;
 				state.params.cover_attachment_id = 0;
+				markCreatePending();
 				state.coverStatusMsg = 'Portada removida.';
 				renderGeneralBlock();
 			} else if (action === 'gen-cover-one') {
@@ -1041,6 +1060,7 @@
 				if (state.proposal.unidades[uIdx] && state.proposal.unidades[uIdx].lecciones[lClear]) {
 					state.proposal.unidades[uIdx].lecciones[lClear].imagen_id = 0;
 					state.proposal.unidades[uIdx].lecciones[lClear].imagen_url = '';
+					markCreatePending(uIdx);
 					renderUnitsBlocks();
 				}
 			} else if (action === 'add-theory-part') {
@@ -1049,6 +1069,7 @@
 				if (lecAdd) {
 					if (!Array.isArray(lecAdd.secciones_teoricas)) lecAdd.secciones_teoricas = [];
 					var nextNum = lecAdd.secciones_teoricas.length + 1;
+					markCreatePending(uIdx);
 					lecAdd.secciones_teoricas.push({
 						codigo: (uIdx + 1) + '.' + (lAdd + 1) + '.' + nextNum,
 						titulo: '',
@@ -1063,6 +1084,7 @@
 				var lecDel = state.proposal.unidades[uIdx] && state.proposal.unidades[uIdx].lecciones[lDel];
 				if (lecDel && Array.isArray(lecDel.secciones_teoricas)) {
 					lecDel.secciones_teoricas.splice(sDel, 1);
+					markCreatePending(uIdx);
 					renderUnitsBlocks();
 				}
 			}
@@ -1127,6 +1149,13 @@
 				});
 		}
 
+		function markCreatePending(unitIndex) {
+			if (!state.proposal) return;
+			var block = typeof unitIndex === 'number' ? state.proposal.unidades[unitIndex] : state.proposal.general;
+			if (block) block._status = 'pending';
+			updateCounters();
+		}
+
 		function updateCounters() {
 			if (!state.proposal) return;
 			var blocks = [state.proposal.general].concat(state.proposal.unidades || []);
@@ -1183,6 +1212,7 @@
 				params: state.params,
 				metrics: {
 					total_seconds: getElapsedSeconds(),
+					elapsed_ms: getElapsedMilliseconds(),
 					ai_generation_ms: state.metrics.ai_generation_ms,
 					total_tokens: state.metrics.total_tokens,
 					regenerations: state.metrics.regenerations,
@@ -1208,8 +1238,8 @@
 						return;
 					}
 
-					stopTimer();
 					var d = json.data;
+					stopTimer(d.total_seconds);
 					savedCard.hidden = false;
 					savedCard.innerHTML =
 						'<div class="cap-cb-card-head" style="border-bottom-color:#bbf7d0;">' +
@@ -1299,6 +1329,8 @@
 
 		var state = {
 			snapshot: null,
+			busy: false,
+			courseId: 0,
 			targetType: 'course_info',
 			itemId: 0,
 			before: null,
@@ -1320,17 +1352,23 @@
 		function startTimer() {
 			if (state.timerId) clearInterval(state.timerId);
 			state.startTs = Date.now();
+			state.completedSeconds = null;
 			if (timerBadge) timerBadge.hidden = false;
 			if (timerText) timerText.textContent = '00:00';
 			state.timerId = setInterval(function () {
-				if (timerText) timerText.textContent = formatTime(Math.floor((Date.now() - state.startTs) / 1000));
+				if (timerText) timerText.textContent = formatTime(getElapsedSeconds());
 			}, 1000);
 		}
-		function stopTimer() {
+		function stopTimer(seconds) {
+			state.completedSeconds = typeof seconds === 'number' ? seconds : getElapsedSeconds();
 			if (state.timerId) { clearInterval(state.timerId); state.timerId = null; }
+			if (timerText) timerText.textContent = formatTime(state.completedSeconds);
+		}
+		function getElapsedMilliseconds() {
+			return state.completedSeconds != null ? state.completedSeconds * 1000 : (state.startTs ? Math.max(0, Date.now() - state.startTs) : 0);
 		}
 		function getElapsedSeconds() {
-			return state.startTs ? Math.max(1, Math.floor((Date.now() - state.startTs) / 1000)) : 0;
+			return state.completedSeconds != null ? state.completedSeconds : (state.startTs ? Math.max(1, Math.ceil(getElapsedMilliseconds() / 1000)) : 0);
 		}
 
 		// Preset chips
@@ -1454,6 +1492,7 @@
 		}
 
 		function requestProposal(customGoal, isRegen) {
+			if (state.busy) return;
 			hideFeedback();
 			savedCard.hidden = true;
 
@@ -1475,6 +1514,11 @@
 				state.metrics = { ai_generation_ms: 0, total_tokens: 0, regenerations: 0 };
 			}
 
+			state.busy = true;
+			state.decision = 'pending';
+			state.courseId = courseId;
+			reviewWorkspace.hidden = true;
+			updateDecisionUI();
 			var activeBtn = isRegen ? btnRunRegen : btnPropose;
 			activeBtn.disabled = true;
 			var origHtml = activeBtn.innerHTML;
@@ -1505,7 +1549,7 @@
 					state.propuesta = d.propuesta;
 					state.resumenCambios = d.resumen_cambios || [];
 					state.decision = 'pending';
-					state.metrics.ai_generation_ms = d.elapsed_ms || 0;
+					state.metrics.ai_generation_ms += d.elapsed_ms || 0;
 					state.metrics.total_tokens += (d.total_tokens || 0);
 					if (isRegen) state.metrics.regenerations += 1;
 
@@ -1521,6 +1565,8 @@
 					if (!isRegen) stopTimer();
 				})
 				.finally(function () {
+					state.busy = false;
+					updateDecisionUI();
 					activeBtn.disabled = false;
 					activeBtn.innerHTML = origHtml;
 				});
@@ -1548,10 +1594,12 @@
 		}
 
 		function updateDecisionUI() {
+			[btnApprove, btnReject, btnPropose, btnRunRegen, courseSelect, targetTypeSelect, itemSelect].forEach(function (el) { if (el) el.disabled = state.busy; });
+			compareGrid.querySelectorAll('input,textarea,select').forEach(function (el) { el.disabled = state.busy; });
 			if (state.decision === 'approved') {
 				decisionPill.className = 'cap-cb-count-pill is-approved';
 				decisionPill.textContent = 'Propuesta aprobada';
-				btnApply.disabled = false;
+				btnApply.disabled = state.busy;
 			} else if (state.decision === 'rejected') {
 				decisionPill.className = 'cap-cb-count-pill is-rejected';
 				decisionPill.textContent = 'Propuesta rechazada';
@@ -1715,9 +1763,11 @@
 		compareGrid.addEventListener('change', syncUpdateProposal);
 
 		function syncUpdateProposal(e) {
-			if (!state.propuesta) return;
+			if (!state.propuesta || state.busy) return;
 			var el = e.target;
 			var p = state.propuesta;
+			state.decision = 'pending';
+			updateDecisionUI();
 
 			if (el.dataset.pfield) {
 				p[el.dataset.pfield] = el.value;
@@ -1751,22 +1801,26 @@
 
 		if (btnApply) {
 			btnApply.addEventListener('click', function () {
-				if (state.decision !== 'approved' || !state.propuesta) {
+				if (state.busy || state.decision !== 'approved' || !state.propuesta) {
 					showFeedback('warning', 'Debes aprobar la propuesta antes de aplicarla en LearnPress.');
 					return;
 				}
 				hideFeedback();
+				state.busy = true;
+				updateDecisionUI();
 				btnApply.disabled = true;
 				var origHtml = btnApply.innerHTML;
 				btnApply.textContent = 'Aplicando en LearnPress...';
 
 				var payload = {
-					course_id: parseInt(courseSelect.value, 10) || 0,
+					course_id: state.courseId,
 					target_type: state.targetType,
 					item_id: state.itemId,
 					propuesta: state.propuesta,
+					approval: state.decision,
 					metrics: {
 						total_seconds: getElapsedSeconds(),
+					elapsed_ms: getElapsedMilliseconds(),
 						ai_generation_ms: state.metrics.ai_generation_ms,
 						total_tokens: state.metrics.total_tokens,
 						regenerations: state.metrics.regenerations
@@ -1783,11 +1837,13 @@
 					.then(function (json) {
 						if (!json || !json.success || !json.data) {
 							showFeedback('error', '<strong>Error al aplicar:</strong> ' + escapeHtml((json && json.data && json.data.message) || 'desconocido'));
-							btnApply.disabled = false;
+							btnApply.disabled = state.busy;
 							return;
 						}
-						stopTimer();
 						var d = json.data;
+						stopTimer(d.total_seconds);
+						state.decision = 'pending';
+						reviewWorkspace.hidden = true;
 						savedCard.hidden = false;
 						savedCard.innerHTML =
 							'<div class="cap-cb-card-head" style="border-bottom-color:#bbf7d0;">' +
@@ -1806,9 +1862,11 @@
 					})
 					.catch(function (err) {
 						showFeedback('error', '<strong>Error de red:</strong> ' + escapeHtml(err && err.message ? err.message : 'desconocido'));
-						btnApply.disabled = false;
+						btnApply.disabled = state.busy;
 					})
 					.finally(function () {
+						state.busy = false;
+						updateDecisionUI();
 						btnApply.innerHTML = origHtml;
 					});
 			});
@@ -1851,6 +1909,9 @@
 			courseTitle: '',
 			lessonId: 0,
 			resourceType: 'guia_estudio',
+			operationId: '',
+			deliveryPending: false,
+			busy: false,
 			decision: 'pending',
 			timerId: null,
 			startTs: null,
@@ -1867,17 +1928,23 @@
 		function startTimer() {
 			if (state.timerId) clearInterval(state.timerId);
 			state.startTs = Date.now();
+			state.completedSeconds = null;
 			if (timerBadge) timerBadge.hidden = false;
 			if (timerText) timerText.textContent = '00:00';
 			state.timerId = setInterval(function () {
-				if (timerText) timerText.textContent = formatTime(Math.floor((Date.now() - state.startTs) / 1000));
+				if (timerText) timerText.textContent = formatTime(getElapsedSeconds());
 			}, 1000);
 		}
-		function stopTimer() {
+		function stopTimer(seconds) {
+			state.completedSeconds = typeof seconds === 'number' ? seconds : getElapsedSeconds();
 			if (state.timerId) { clearInterval(state.timerId); state.timerId = null; }
+			if (timerText) timerText.textContent = formatTime(state.completedSeconds);
+		}
+		function getElapsedMilliseconds() {
+			return state.completedSeconds != null ? state.completedSeconds * 1000 : (state.startTs ? Math.max(0, Date.now() - state.startTs) : 0);
 		}
 		function getElapsedSeconds() {
-			return state.startTs ? Math.max(1, Math.floor((Date.now() - state.startTs) / 1000)) : 0;
+			return state.completedSeconds != null ? state.completedSeconds : (state.startTs ? Math.max(1, Math.ceil(getElapsedMilliseconds() / 1000)) : 0);
 		}
 
 		// Load course lessons when course changes
@@ -1914,7 +1981,8 @@
 		});
 
 		function updateDecisionUI() {
-			var approved = (state.decision === 'approved');
+			var approved = (state.decision === 'approved') && !state.busy && !state.deliveryPending;
+			[btnGenerate, btnRegen, btnApprove, btnReject, courseSelect, lessonSelect, typeSelect, editTitle, editSummary, editContent].forEach(function (el) { if (el) el.disabled = state.busy || state.deliveryPending; });
 			btnAttach.disabled = !approved;
 			btnDownloadTxt.disabled = !approved;
 			btnPrintPdf.disabled = !approved;
@@ -1936,6 +2004,7 @@
 		}
 
 		function runGeneration(isRegen) {
+			if (state.busy || state.deliveryPending) return;
 			hideFeedback();
 			savedCard.hidden = true;
 
@@ -1945,11 +2014,16 @@
 				return;
 			}
 
-			if (!isRegen) {
+			if (!isRegen || state.completedSeconds != null) {
+				state.operationId = '';
 				startTimer();
 				state.metrics = { ai_generation_ms: 0, total_tokens: 0, regenerations: 0 };
 			}
 
+			state.busy = true;
+			state.decision = 'pending';
+			reviewWorkspace.hidden = true;
+			updateDecisionUI();
 			var activeBtn = isRegen ? btnRegen : btnGenerate;
 			activeBtn.disabled = true;
 			var origHtml = activeBtn.innerHTML;
@@ -1963,6 +2037,7 @@
 			fd.append('lesson_id', String(parseInt(lessonSelect.value, 10) || 0));
 			fd.append('resource_type', typeSelect.value);
 			fd.append('notes', notesInput.value.trim());
+			fd.append('operation_id', state.operationId);
 
 			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
 				.then(function (r) { return r.json(); })
@@ -1973,12 +2048,13 @@
 						return;
 					}
 					var d = json.data;
+					state.operationId = d.operation_id;
 					state.courseId = d.course_id;
 					state.courseTitle = d.course_title;
 					state.lessonId = d.lesson_id;
 					state.resourceType = d.resource_type;
 					state.decision = 'pending';
-					state.metrics.ai_generation_ms = d.elapsed_ms || 0;
+					state.metrics.ai_generation_ms += d.elapsed_ms || 0;
 					state.metrics.total_tokens += (d.total_tokens || 0);
 					if (isRegen) state.metrics.regenerations += 1;
 
@@ -1996,6 +2072,8 @@
 					if (!isRegen) stopTimer();
 				})
 				.finally(function () {
+					state.busy = false;
+					updateDecisionUI();
 					activeBtn.disabled = false;
 					activeBtn.innerHTML = origHtml;
 				});
@@ -2009,8 +2087,49 @@
 		if (btnApprove) btnApprove.addEventListener('click', function () { state.decision = 'approved'; updateDecisionUI(); });
 		if (btnReject) btnReject.addEventListener('click', function () { state.decision = 'rejected'; updateDecisionUI(); });
 
+		[editTitle, editSummary, editContent].forEach(function (field) {
+			field.addEventListener('input', function () { state.decision = 'pending'; updateDecisionUI(); });
+		});
+
+		function resourceFormData(action) {
+			var fd = new FormData();
+			fd.append('action', action);
+			fd.append('nonce', window.capIaAdmin.nonce);
+			fd.append('course_id', String(state.courseId));
+			fd.append('lesson_id', String(state.lessonId));
+			fd.append('resource_type', state.resourceType);
+			fd.append('operation_id', state.operationId);
+			fd.append('approval', state.decision);
+			fd.append('titulo', editTitle.value.trim());
+			fd.append('contenido', editContent.value);
+			fd.append('total_seconds', String(getElapsedSeconds()));
+			fd.append('elapsed_ms', String(getElapsedMilliseconds()));
+			fd.append('ai_generation_ms', String(state.metrics.ai_generation_ms));
+			fd.append('total_tokens', String(state.metrics.total_tokens));
+			fd.append('regenerations', String(state.metrics.regenerations));
+			return fd;
+		}
+
+		function completeDelivery(delivery) {
+			if (state.deliveryPending || state.completedSeconds != null) return;
+			state.deliveryPending = true;
+			updateDecisionUI();
+			var fd = resourceFormData('cap_ia_complete_resource');
+			fd.append('delivery', delivery);
+			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (response) { return response.json(); })
+				.then(function (json) {
+					if (!json || !json.success) throw new Error((json && json.data && json.data.message) || 'No se pudo registrar el tiempo.');
+					stopTimer(json.data.total_seconds);
+					statusText.textContent = 'Entrega registrada. Tiempo total: ' + formatTime(getElapsedSeconds()) + '.';
+				})
+				.catch(function (err) { showFeedback('warning', escapeHtml(err.message) + ' Puedes repetir la entrega para registrar la medición.'); })
+				.finally(function () { state.deliveryPending = false; updateDecisionUI(); });
+		}
+
 		if (btnDownloadTxt) {
 			btnDownloadTxt.addEventListener('click', function () {
+				if (state.decision !== 'approved' || state.busy || state.deliveryPending) return;
 				var titulo = editTitle.value.trim() || 'recurso-capacitamente';
 				var body = 'FUNDACIÓN CAPACITAMENTE — RECURSO EDUCATIVO\n' +
 					'Curso: ' + state.courseTitle + '\n' +
@@ -2025,11 +2144,13 @@
 				a.click();
 				document.body.removeChild(a);
 				URL.revokeObjectURL(url);
+				completeDelivery('download_txt');
 			});
 		}
 
 		if (btnPrintPdf) {
 			btnPrintPdf.addEventListener('click', function () {
+				if (state.decision !== 'approved' || state.busy || state.deliveryPending) return;
 				var w = window.open('', '_blank', 'width=900,height=700');
 				if (!w) return;
 				w.document.write(
@@ -2047,30 +2168,20 @@
 				);
 				w.document.close();
 				w.focus();
-				setTimeout(function () { w.print(); }, 250);
+				setTimeout(function () { w.print(); completeDelivery('print_pdf'); }, 250);
 			});
 		}
 
 		if (btnAttach) {
 			btnAttach.addEventListener('click', function () {
-				if (state.decision !== 'approved') return;
+				if (state.decision !== 'approved' || state.busy || state.deliveryPending) return;
 				hideFeedback();
-				btnAttach.disabled = true;
+				state.busy = true;
+				updateDecisionUI();
 				var origHtml = btnAttach.innerHTML;
 				btnAttach.textContent = 'Guardando y adjuntando...';
 
-				var fd = new FormData();
-				fd.append('action', 'cap_ia_attach_resource');
-				fd.append('nonce', window.capIaAdmin.nonce);
-				fd.append('course_id', String(state.courseId));
-				fd.append('lesson_id', String(state.lessonId));
-				fd.append('resource_type', state.resourceType);
-				fd.append('titulo', editTitle.value.trim());
-				fd.append('contenido', editContent.value);
-				fd.append('total_seconds', String(getElapsedSeconds()));
-				fd.append('ai_generation_ms', String(state.metrics.ai_generation_ms));
-				fd.append('total_tokens', String(state.metrics.total_tokens));
-				fd.append('regenerations', String(state.metrics.regenerations));
+				var fd = resourceFormData('cap_ia_attach_resource');
 
 				fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
 					.then(function (r) { return r.json(); })
@@ -2080,8 +2191,8 @@
 							btnAttach.disabled = false;
 							return;
 						}
-						stopTimer();
 						var d = json.data;
+						stopTimer(d.total_seconds);
 						savedCard.hidden = false;
 						savedCard.innerHTML =
 							'<div class="cap-cb-card-head" style="border-bottom-color:#bbf7d0;">' +
@@ -2100,6 +2211,8 @@
 						btnAttach.disabled = false;
 					})
 					.finally(function () {
+						state.busy = false;
+						updateDecisionUI();
 						btnAttach.innerHTML = origHtml;
 					});
 			});
@@ -3058,9 +3171,14 @@
 		var cascRunBtn = document.getElementById('cap-casc-run-btn');
 		var cascActiveCourseId = 0;
 		var cascRunning = false;
+		var cascReview = document.getElementById('cap-casc-review');
+		var cascSession = null;
 
 		function openCascadeModal(courseId) {
-			if (!cascModal) return;
+			if (!cascModal || cascRunning) return;
+			cascSession = null;
+			if (cascReview) { cascReview.hidden = true; cascReview.innerHTML = ''; }
+			[cascAddPres, cascSeq, cascWithImg].forEach(function (el) { if (el) el.disabled = false; });
 			var c = findCourseById(courseId);
 			if (!c) return;
 			cascActiveCourseId = parseInt(c.id, 10);
@@ -3075,7 +3193,7 @@
 			}
 			if (cascRunBtn) {
 				cascRunBtn.disabled = false;
-				cascRunBtn.innerHTML = '<span class="dashicons dashicons-superhero-alt"></span><span>Transformar ahora con IA</span>';
+				cascRunBtn.innerHTML = '<span class="dashicons dashicons-superhero-alt"></span><span>Generar propuestas para revisar</span>';
 			}
 			cascModal.hidden = false;
 			cascModal.setAttribute('aria-hidden', 'false');
@@ -3096,123 +3214,187 @@
 			cascProgLog.scrollTop = cascProgLog.scrollHeight;
 		}
 
+		function cascadeRequest(action, values) {
+			var fd = new FormData();
+			fd.append('action', action);
+			fd.append('nonce', window.capIaAdmin.nonce);
+			Object.keys(values).forEach(function (key) { fd.append(key, String(values[key])); });
+			return fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fd })
+				.then(function (response) { return response.json(); })
+				.then(function (json) {
+					if (!json || !json.success || !json.data) throw new Error((json && json.data && json.data.message) || 'No se pudo completar la operación.');
+					return json.data;
+				});
+		}
+
+		function cascadeError(err) {
+			cascResult.hidden = false;
+			cascResult.className = 'cap-cb-alert is-error';
+			cascResult.textContent = err.message || 'No se pudo completar la operación.';
+		}
+
+		function cascadeField(label, field, value, sectionIndex) {
+			var attrs = ' data-cfield="' + field + '"' + (sectionIndex !== undefined ? ' data-csection="' + sectionIndex + '"' : '');
+			var shortField = field === 'titulo' || field === 'codigo';
+			return '<div class="cap-cb-field"><label>' + escapeHtml(label) +
+				(shortField ? '<input type="text"' + attrs + ' value="' + escapeHtml(value || '') + '">' :
+					'<textarea rows="' + (field === 'punto_clave' ? 2 : 4) + '"' + attrs + '>' + escapeHtml(value || '') + '</textarea>') + '</label></div>';
+		}
+
+		function renderCascadeReview() {
+			var task = cascSession;
+			var lesson = task.lessons[task.index];
+			var proposal = task.proposal;
+			var fields = '';
+			if (proposal) {
+				fields = '<details><summary>Ver contenido actual de la lección</summary><pre class="cap-cascade-before">' + escapeHtml(task.before || '') + '</pre></details>' +
+					(proposal.imagen_url ? '<img class="cap-cascade-review-image" src="' + escapeHtml(proposal.imagen_url) + '" alt="Ilustración propuesta">' : '') +
+					cascadeField('Título de la lección', 'titulo', proposal.titulo) +
+					cascadeField('Introducción didáctica', 'introduccion', proposal.introduccion);
+				(proposal.secciones_teoricas || []).forEach(function (section, index) {
+					fields += '<fieldset class="cap-theory-card"><legend>Parte teórica ' + (index + 1) + '</legend>' +
+						cascadeField('Código', 'codigo', section.codigo, index) + cascadeField('Título', 'titulo', section.titulo, index) +
+						cascadeField('Contenido', 'contenido', section.contenido, index) + cascadeField('Punto clave', 'punto_clave', section.punto_clave, index) + '</fieldset>';
+				});
+				fields += cascadeField('Síntesis: una idea por línea', 'sintesis', arrayToLines(proposal.sintesis)) +
+					cascadeField('Actividad autoguiada: instrucciones y solución orientativa', 'actividad', proposal.actividad);
+			}
+			cascReview.hidden = false;
+			cascReview.innerHTML = '<h3>Revisión ' + (task.index + 1) + ' de ' + task.lessons.length + ': ' + escapeHtml(lesson.title) + '</h3>' +
+				'<p>La lección actual se conserva hasta pulsar <strong>Aprobar y aplicar esta lección</strong>.</p>' + fields +
+				'<div class="cap-cb-field"><label>Indicaciones para regenerar<textarea rows="2" data-cascade-instruction placeholder="Explica qué debe mejorar la IA..."></textarea></label></div>' +
+				'<div class="cap-cb-block-actions"><button type="button" class="cap-cb-btn cap-cb-btn-outline" data-cascade-review-action="regenerate">Regenerar propuesta</button>' +
+				'<button type="button" class="cap-cb-btn cap-cb-btn-reject" data-cascade-review-action="reject">Rechazar y continuar</button>' +
+				'<button type="button" class="cap-cb-btn cap-cb-btn-approve" data-cascade-review-action="apply"' + (!proposal ? ' disabled' : '') + '>Aprobar y aplicar esta lección</button></div>';
+		}
+
+		function nextCascadeLesson() {
+			var task = cascSession;
+			if (task.index >= task.lessons.length) {
+				cascRunning = false;
+				cascReview.hidden = true;
+				cascRunBtn.disabled = false;
+				cascRunBtn.textContent = 'Generar nuevas propuestas';
+				[cascAddPres, cascSeq, cascWithImg].forEach(function (el) { if (el) el.disabled = false; });
+				cascProgLabel.textContent = 'Revisión finalizada';
+				cascProgPct.textContent = '100%';
+				cascProgFill.style.width = '100%';
+				cascResult.hidden = false;
+				cascResult.className = 'cap-cb-alert is-success';
+				cascResult.textContent = task.applied + ' lecciones aprobadas y aplicadas; ' + task.rejected + ' rechazadas sin cambios.';
+				return;
+			}
+			task.proposal = null;
+			task.token = '';
+			task.started = Date.now();
+			task.aiMs = 0;
+			task.tokens = 0;
+			task.regenerations = 0;
+			generateCascadeLesson(false);
+		}
+
+		function generateCascadeLesson(isRegen) {
+			var task = cascSession;
+			var lesson = task.lessons[task.index];
+			var instruction = cascReview.querySelector('[data-cascade-instruction]');
+			var instructionText = instruction ? instruction.value : '';
+			cascRunning = true;
+			cascResult.hidden = true;
+			cascReview.hidden = true;
+			cascProgLabel.textContent = 'Generando propuesta ' + (task.index + 1) + ' de ' + task.lessons.length;
+			var pct = Math.round((task.index / Math.max(1, task.lessons.length)) * 100);
+			cascProgPct.textContent = pct + '%';
+			cascProgFill.style.width = pct + '%';
+			cascadeRequest('cap_ia_cascade_enrich_lesson', {
+				course_id: cascActiveCourseId, lesson_id: lesson.id, section_id: lesson.section_id,
+				unit_num: lesson.unit_num, lesson_num: lesson.lesson_num, with_image: task.withImage ? '1' : '0',
+				proposal_token: task.token, instruction: instructionText
+			}).then(function (data) {
+				task.proposal = data.proposal;
+				task.token = data.proposal_token;
+				task.before = data.before;
+				task.aiMs += data.elapsed_ms || 0;
+				task.tokens += data.total_tokens || 0;
+				if (isRegen) task.regenerations++;
+				appendCascLog('Propuesta lista para revisar: ' + lesson.title);
+				if (data.img_warning) appendCascLog(data.img_warning, true);
+			}).catch(cascadeError).finally(function () {
+				cascRunning = false;
+				renderCascadeReview();
+			});
+		}
+
 		function runCascadeEnrichment() {
 			if (!cascActiveCourseId || cascRunning || !window.capIaAdmin) return;
 			cascRunning = true;
 			cascRunBtn.disabled = true;
-			cascRunBtn.textContent = 'Transformando curso...';
-			if (cascProgBox) cascProgBox.hidden = false;
-			if (cascResult) cascResult.hidden = true;
-			if (cascProgLog) cascProgLog.innerHTML = '';
-			if (cascProgLabel) cascProgLabel.textContent = 'Paso 1: Creando Módulo 0 y activando cascada...';
-			if (cascProgPct) cascProgPct.textContent = '5%';
-			if (cascProgFill) cascProgFill.style.width = '5%';
-
-			var withImg = cascWithImg && cascWithImg.checked ? '1' : '0';
-			var fdPlan = new FormData();
-			fdPlan.append('action', 'cap_ia_cascade_plan');
-			fdPlan.append('nonce', window.capIaAdmin.nonce);
-			fdPlan.append('course_id', String(cascActiveCourseId));
-			fdPlan.append('add_presentation', cascAddPres && cascAddPres.checked ? '1' : '0');
-			fdPlan.append('sequential', cascSeq && cascSeq.checked ? '1' : '0');
-
-			fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fdPlan })
-				.then(function (r) { return r.json(); })
-				.then(function (json) {
-					if (!json || !json.success || !json.data) {
-						throw new Error((json && json.data && json.data.message) || 'No se pudo preparar el curso.');
-					}
-					var plan = json.data;
-					var lessons = Array.isArray(plan.lessons) ? plan.lessons : [];
-					if (plan.presentation_created) {
-						appendCascLog('✓ Módulo 0: Presentación e Introducción al Curso creado.');
-					} else {
-						appendCascLog('✓ Configuración de cascada y bloqueo secuencial actualizada.');
-					}
-					if (cascOpenBtn && plan.course_url) {
-						cascOpenBtn.href = plan.course_url;
-					}
-
-					var total = lessons.length;
-					var okCount = 0;
-					var failCount = 0;
-
-					function processNext(idx) {
-						if (idx >= total) {
-							if (cascProgLabel) cascProgLabel.textContent = '¡Transformación completada!';
-							if (cascProgPct) cascProgPct.textContent = '100%';
-							if (cascProgFill) cascProgFill.style.width = '100%';
-							if (cascResult) {
-								cascResult.hidden = false;
-								cascResult.className = 'cap-cb-alert ' + (failCount > 0 ? 'is-warning' : 'is-success');
-								cascResult.innerHTML = '<strong>✓ Curso transformado a formato Cascada:</strong> ' + okCount + ' de ' + total + ' lecciones enriquecidas' + (failCount > 0 ? (' (' + failCount + ' con advertencia)') : '') + '.';
-							}
-							if (cascOpenBtn) cascOpenBtn.hidden = false;
-							var courseObj = findCourseById(cascActiveCourseId);
-							if (courseObj) {
-								courseObj.is_cascade = true;
-								courseObj.is_sequential = !!(cascSeq && cascSeq.checked);
-								if (plan.presentation_created) {
-									courseObj.modules = (courseObj.modules || 0) + 1;
-									courseObj.lessons = (courseObj.lessons || 0) + 1;
-								}
-								render();
-							}
-							cascRunning = false;
-							cascRunBtn.disabled = false;
-							cascRunBtn.innerHTML = '<span class="dashicons dashicons-yes"></span><span>Volver a transformar</span>';
-							return;
-						}
-
-						var lec = lessons[idx];
-						var pct = Math.min(95, Math.round(10 + ((idx / Math.max(1, total)) * 85)));
-						if (cascProgLabel) cascProgLabel.textContent = 'Enriqueciendo lección ' + (idx + 1) + ' de ' + total + ': ' + lec.title;
-						if (cascProgPct) cascProgPct.textContent = pct + '%';
-						if (cascProgFill) cascProgFill.style.width = pct + '%';
-
-						var fdLec = new FormData();
-						fdLec.append('action', 'cap_ia_cascade_enrich_lesson');
-						fdLec.append('nonce', window.capIaAdmin.nonce);
-						fdLec.append('course_id', String(cascActiveCourseId));
-						fdLec.append('lesson_id', String(lec.id));
-						fdLec.append('section_id', String(lec.section_id || 0));
-						fdLec.append('unit_num', String(lec.unit_num || 1));
-						fdLec.append('lesson_num', String(lec.lesson_num || 1));
-						fdLec.append('with_image', withImg);
-
-						fetch(window.capIaAdmin.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: fdLec })
-							.then(function (r) { return r.json(); })
-							.then(function (res) {
-								if (res && res.success && res.data) {
-									okCount++;
-									appendCascLog('✓ ' + lec.title + ' (' + (res.data.sections || 3) + ' partes teóricas' + (res.data.has_image ? ' + ilustración IA' : '') + ')');
-								} else {
-									failCount++;
-									appendCascLog('✕ ' + lec.title + ': ' + ((res && res.data && res.data.message) || 'Error'), true);
-								}
-							})
-							.catch(function (err) {
-								failCount++;
-								appendCascLog('✕ ' + lec.title + ': ' + ((err && err.message) || 'Error de red'), true);
-							})
-							.finally(function () {
-								processNext(idx + 1);
-							});
-					}
-
-					processNext(0);
-				})
-				.catch(function (err) {
-					cascRunning = false;
-					cascRunBtn.disabled = false;
-					cascRunBtn.innerHTML = '<span class="dashicons dashicons-superhero-alt"></span><span>Reintentar</span>';
-					if (cascResult) {
-						cascResult.hidden = false;
-						cascResult.className = 'cap-cb-alert is-error';
-						cascResult.textContent = (err && err.message) || 'Error al transformar el curso.';
-					}
-				});
+			cascRunBtn.textContent = 'Revisión en curso';
+			cascProgBox.hidden = false;
+			cascProgLog.innerHTML = '';
+			cascResult.hidden = true;
+			cascReview.hidden = true;
+			cascProgLabel.textContent = 'Consultando la estructura actual del curso...';
+			cascSession = { index: 0, applied: 0, rejected: 0, withImage: !!(cascWithImg && cascWithImg.checked),
+				addPresentation: !!(cascAddPres && cascAddPres.checked), sequential: !!(cascSeq && cascSeq.checked) };
+			[cascAddPres, cascSeq, cascWithImg].forEach(function (el) { if (el) el.disabled = true; });
+			cascadeRequest('cap_ia_cascade_plan', { course_id: cascActiveCourseId }).then(function (plan) {
+				cascSession.lessons = plan.lessons || [];
+				if (cascOpenBtn) cascOpenBtn.href = plan.course_url;
+				cascRunning = false;
+				nextCascadeLesson();
+			}).catch(function (err) {
+				cascRunning = false;
+				cascRunBtn.disabled = false;
+				cascRunBtn.textContent = 'Reintentar';
+				[cascAddPres, cascSeq, cascWithImg].forEach(function (el) { if (el) el.disabled = false; });
+				cascadeError(err);
+			});
 		}
+
+		if (cascReview) cascReview.addEventListener('click', function (event) {
+			var button = event.target.closest('[data-cascade-review-action]');
+			if (!button || cascRunning || !cascSession) return;
+			var task = cascSession;
+			var action = button.dataset.cascadeReviewAction;
+			if (action === 'regenerate') { generateCascadeLesson(true); return; }
+			if (action === 'reject') {
+				appendCascLog('Rechazada, sin cambios: ' + task.lessons[task.index].title);
+				task.rejected++;
+				task.index++;
+				nextCascadeLesson();
+				return;
+			}
+			if (action !== 'apply' || !task.proposal) return;
+			cascReview.querySelectorAll('[data-cfield]').forEach(function (field) {
+				if (field.dataset.csection !== undefined) task.proposal.secciones_teoricas[parseInt(field.dataset.csection, 10)][field.dataset.cfield] = field.value;
+				else task.proposal[field.dataset.cfield] = field.dataset.cfield === 'sintesis' ? linesToArray(field.value) : field.value;
+			});
+			cascRunning = true;
+			cascResult.hidden = true;
+			cascReview.querySelectorAll('button').forEach(function (el) { el.disabled = true; });
+			var payload = { proposal_token: task.token, proposal: task.proposal, approval: 'approved',
+				add_presentation: task.addPresentation, sequential: task.sequential,
+				metrics: { elapsed_ms: Date.now() - task.started, ai_generation_ms: task.aiMs, total_tokens: task.tokens, regenerations: task.regenerations } };
+			cascadeRequest('cap_ia_cascade_apply_lesson', { payload: JSON.stringify(payload) }).then(function (data) {
+				appendCascLog('Aprobada y aplicada: ' + task.lessons[task.index].title + ' · ' + formatTime(data.total_seconds));
+				task.applied++;
+				var course = findCourseById(cascActiveCourseId);
+				if (course) {
+					course.is_cascade = true;
+					course.is_sequential = task.sequential;
+					if (data.presentation_created) { course.modules = (course.modules || 0) + 1; course.lessons = (course.lessons || 0) + 1; }
+					render();
+				}
+				if (cascOpenBtn) cascOpenBtn.hidden = false;
+				task.index++;
+				cascRunning = false;
+				nextCascadeLesson();
+			}).catch(function (err) {
+				cascRunning = false;
+				cascadeError(err);
+				cascReview.querySelectorAll('button').forEach(function (el) { el.disabled = false; });
+			});
+		});
 
 		if (cascRunBtn) cascRunBtn.addEventListener('click', runCascadeEnrichment);
 		if (cascModal) {

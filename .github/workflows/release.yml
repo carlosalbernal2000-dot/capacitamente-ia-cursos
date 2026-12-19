@@ -39,6 +39,7 @@ jobs:
             --exclude='build' \
             --exclude='dist' \
             --exclude='scripts' \
+            --exclude='tests' \
             --exclude='*.zip' \
             ./ build/capacitamente-ia-cursos/
           cd build
