@@ -3,7 +3,7 @@
  * Plugin Name:       Capacitamente - Asistente IA para Cursos
  * Plugin URI:        https://fundacioncapacitamente.com/
  * Description:       Módulo de Inteligencia Artificial Generativa integrado a LearnPress para apoyar la creación, actualización asistida, recursos educativos y medición de tiempos de cursos en Fundación Capacitamente.
- * Version:           0.7.10
+ * Version:           0.7.11
  * Author:            Josué Darío Balla Guacho
  * Requires at least: 6.0
  * Requires PHP:      7.4
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CAP_IA_VERSION', '0.7.10' );
+define( 'CAP_IA_VERSION', '0.7.11' );
 define( 'CAP_IA_PLUGIN_FILE', __FILE__ );
 define( 'CAP_IA_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CAP_IA_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -21,6 +21,7 @@ define( 'CAP_IA_MENU_SLUG', 'capacitamente-ia-cursos' );
 require_once CAP_IA_PLUGIN_DIR . 'includes/class-settings.php';
 require_once CAP_IA_PLUGIN_DIR . 'includes/class-metrics-logger.php';
 require_once CAP_IA_PLUGIN_DIR . 'includes/class-ai-client.php';
+require_once CAP_IA_PLUGIN_DIR . 'includes/class-activity-validator.php';
 require_once CAP_IA_PLUGIN_DIR . 'includes/class-cover-generator.php';
 require_once CAP_IA_PLUGIN_DIR . 'includes/class-course-schedule.php';
 require_once CAP_IA_PLUGIN_DIR . 'includes/class-course-player.php';

@@ -207,6 +207,7 @@ class Cap_IA_Cascade_Enricher {
 			"  \"actividad\": \"Ejercicio autoguiado de aplicación en la plataforma, con instrucciones y solución orientativa, sin entregas externas.\"\n" .
 			"}";
 
+		$system_prompt .= Cap_IA_Activity_Validator::prompt();
 		$ai_res = Cap_IA_Client::generate(
 			$system_prompt,
 			$user_prompt,
@@ -474,6 +475,10 @@ class Cap_IA_Cascade_Enricher {
 			}
 		}
 		$proposal['titulo'] = sanitize_text_field( (string) ( $proposal['titulo'] ?? $lesson->post_title ) );
+		$activity_error = Cap_IA_Activity_Validator::error( $proposal['actividad'] ?? '' );
+		if ( '' !== $activity_error ) {
+			wp_send_json_error( array( 'message' => $activity_error ), 400 );
+		}
 		// Images are selected/generated in the reviewed proposal, never supplied by another task.
 		$proposal['imagen_url'] = $pending['proposal']['imagen_url'] ?? '';
 		$proposal['imagen_id'] = $pending['proposal']['imagen_id'] ?? 0;

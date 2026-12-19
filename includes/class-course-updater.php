@@ -388,6 +388,7 @@ class Cap_IA_Course_Updater {
 				"}";
 		}
 
+		$system_prompt .= Cap_IA_Activity_Validator::prompt();
 		$result = Cap_IA_Client::generate(
 			$system_prompt,
 			$user_prompt,
@@ -466,6 +467,13 @@ class Cap_IA_Course_Updater {
 
 		$summary_msg = '';
 		$detail_note = '';
+		$activity_lessons = 'lesson' === $target_type ? array( $propuesta ) : ( 'new_unit' === $target_type ? (array) ( $propuesta['lecciones'] ?? array() ) : array() );
+		foreach ( $activity_lessons as $activity_lesson ) {
+			$activity_error = Cap_IA_Activity_Validator::error( $activity_lesson['actividad'] ?? '' );
+			if ( '' !== $activity_error ) {
+				wp_send_json_error( array( 'message' => sanitize_text_field( $activity_lesson['titulo'] ?? 'Lección' ) . ': ' . $activity_error ), 400 );
+			}
+		}
 
 		if ( 'course_info' === $target_type ) {
 			$new_title = sanitize_text_field( (string) ( $propuesta['nombre'] ?? $course_post->post_title ) );

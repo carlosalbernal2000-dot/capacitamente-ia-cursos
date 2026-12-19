@@ -196,6 +196,12 @@ class Cap_IA_LearnPress_Saver {
 			if ( ! is_array( $unit ) || 'approved' !== ( $unit['_status'] ?? '' ) ) {
 				wp_send_json_error( array( 'message' => 'Solo se pueden guardar unidades aprobadas explícitamente. Revisa las unidades pendientes o rechazadas.' ), 400 );
 			}
+			foreach ( (array) ( $unit['lecciones'] ?? array() ) as $lesson ) {
+				$activity_error = Cap_IA_Activity_Validator::error( $lesson['actividad'] ?? '' );
+				if ( '' !== $activity_error ) {
+					wp_send_json_error( array( 'message' => sanitize_text_field( $lesson['titulo'] ?? 'Lección' ) . ': ' . $activity_error ), 400 );
+				}
+			}
 		}
 		$params  = isset( $data['params'] ) && is_array( $data['params'] ) ? $data['params'] : array();
 		$metrics = isset( $data['metrics'] ) && is_array( $data['metrics'] ) ? $data['metrics'] : array();
@@ -810,7 +816,11 @@ class Cap_IA_LearnPress_Saver {
 	 * Build formatted lesson HTML (fallback for legacy flat payloads).
 	 */
 	private static function build_lesson_content_html( $contenido, $actividad = '' ) {
-		return wp_kses_post( wpautop( trim( (string) $contenido ) ) );
+		$html = wp_kses_post( wpautop( trim( (string) $contenido ) ) );
+		if ( '' !== trim( (string) $actividad ) ) {
+			$html .= '<div class="cap-ia-lesson-activity"><h4>Actividad autoguiada</h4>' . wp_kses_post( wpautop( $actividad ) ) . '</div>';
+		}
+		return $html;
 	}
 
 	/**

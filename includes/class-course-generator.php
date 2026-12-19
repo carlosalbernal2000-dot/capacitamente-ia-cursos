@@ -173,6 +173,7 @@ class Cap_IA_Course_Generator {
 		$max_tokens        = min( 16000, max( $configured_tokens, $estimated_tokens ) );
 		$req_timeout       = ( $num_unidades * $lecciones_u >= 6 || ( $con_quiz && ( $num_unidades * $quiz_num_pregs ) > 10 ) ) ? 180 : 140;
 
+		$system_prompt .= Cap_IA_Activity_Validator::prompt();
 		$result = Cap_IA_Client::generate(
 			$system_prompt,
 			$user_prompt,
@@ -245,6 +246,7 @@ class Cap_IA_Course_Generator {
 				"Conserva exactamente la misma estructura JSON de unidad (titulo, descripcion, lecciones[{titulo, duracion_min, introduccion, prompt_visual, secciones_teoricas[{codigo, titulo, contenido, punto_clave}], sintesis[\"Idea clave 1\", \"Idea clave 2\", \"Idea clave 3\"], actividad}], evaluacion{titulo, instrucciones, preguntas[...]} o null si no tenía evaluación). Incluye una actividad autoguiada por lección con instrucciones y solución orientativa, sin entregas ni tareas externas.";
 		}
 
+		$system_prompt .= Cap_IA_Activity_Validator::prompt();
 		$result = Cap_IA_Client::generate(
 			$system_prompt,
 			$user_prompt,

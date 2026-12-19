@@ -110,7 +110,7 @@ function wp_mkdir_p( $directory ) { return is_dir( $directory ) || mkdir( $direc
 function trailingslashit( $path ) { return rtrim( $path, '/\\' ) . '/'; }
 function sanitize_title( $title ) { return preg_replace( '/[^a-z0-9]+/', '-', strtolower( $title ) ); }
 
-foreach ( array( 'metrics-logger', 'course-generator', 'course-player', 'learnpress-saver', 'course-updater', 'resources-generator', 'cascade-enricher' ) as $class ) require_once dirname( __DIR__ ) . '/includes/class-' . $class . '.php';
+foreach ( array( 'activity-validator', 'metrics-logger', 'course-generator', 'course-player', 'learnpress-saver', 'course-updater', 'resources-generator', 'cascade-enricher' ) as $class ) require_once dirname( __DIR__ ) . '/includes/class-' . $class . '.php';
 
 function reset_fixture() {
 	$GLOBALS['access'] = true; $GLOBALS['user_id'] = 7; $GLOBALS['denied'] = array(); $GLOBALS['meta'] = array();
@@ -144,6 +144,37 @@ function resource_delivery( $operation, $extra = array(), $method = 'handle_comp
 $GLOBALS['passed'] = 0; $GLOBALS['failed'] = 0;
 $GLOBALS['upload_dir'] = sys_get_temp_dir() . '/cap-ia-regression-' . getmypid();
 
+test_case( 'Activities require both an exercise and an explicit solution', function () {
+	foreach ( array( '', array(), 'Completa el siguiente párrafo.', 'Resuelve el caso. Solución orientativa:', 'Solución orientativa: respuesta sin enunciado.' ) as $activity ) {
+		check( '' !== Cap_IA_Activity_Validator::error( $activity ), 'Incomplete activity accepted' );
+	}
+	check( '' === Cap_IA_Activity_Validator::error( 'Calcula 2 + 2. Solución orientativa: 4.' ), 'Complete text activity rejected' );
+	check( '' === Cap_IA_Activity_Validator::error( '<p>Calcula 2 + 2.</p><h4>Solución orientativa</h4><p>4.</p>' ), 'HTML solution heading rejected' );
+} );
+test_case( 'Incomplete approved cascade activities do not modify lessons or course options', function () {
+	$token = generate_cascade()->data['proposal_token']; $p = proposal_fixture(); $p['actividad'] = 'Completa el párrafo.';
+	$r = apply_cascade( $token, array( 'proposal' => $p, 'add_presentation' => true, 'sequential' => true ) );
+	check( ! $r->success && 400 === $r->status && 0 === $GLOBALS['post_writes'] && empty( $GLOBALS['meta'] ) && empty( Cap_IA_Metrics_Logger::get_all() ), 'Incomplete activity persisted or logged' );
+	check( apply_cascade( $token )->success, 'Cannot correct and retry the same reviewed proposal' );
+} );
+test_case( 'Course creation rejects incomplete activities before creating any course', function () {
+	$r = endpoint( array( 'Cap_IA_LearnPress_Saver', 'handle_save_draft' ), array( 'payload' => json_encode( array( 'general' => array( 'nombre' => 'Curso', '_status' => 'approved' ), 'unidades' => array( array( '_status' => 'approved', 'lecciones' => array( array( 'titulo' => 'Lección incompleta', 'actividad' => 'Relaciona conceptos.' ) ) ) ) ) ) ) );
+	check( ! $r->success && 0 === $GLOBALS['post_writes'] && 0 === $GLOBALS['wpdb']->writes, 'Incomplete course partially saved' );
+} );
+test_case( 'Lesson and new unit updates reject incomplete activities without writes', function () {
+	foreach ( array( 'lesson', 'new_unit' ) as $target ) {
+		$p = array( 'titulo' => 'Ejemplo', 'contenido' => 'Teoría', 'actividad' => 'Ejercicio sin solución.' );
+		if ( 'new_unit' === $target ) $p = array( 'titulo' => 'Unidad', 'lecciones' => array( $p ) );
+		$r = endpoint( array( 'Cap_IA_Course_Updater', 'handle_apply_update' ), array( 'payload' => json_encode( array( 'course_id' => 10, 'item_id' => 20, 'target_type' => $target, 'propuesta' => $p, 'approval' => 'approved' ) ) ) );
+		check( ! $r->success && 400 === $r->status && 0 === $GLOBALS['post_writes'] && 0 === $GLOBALS['wpdb']->writes && empty( Cap_IA_Metrics_Logger::get_all() ), 'Incomplete update saved or logged' );
+	}
+} );
+test_case( 'Legacy flat lesson rendering keeps the reviewed activity and solution', function () {
+	$method = new ReflectionMethod( 'Cap_IA_LearnPress_Saver', 'build_lesson_content_html' );
+	$html = $method->invoke( null, 'Teoría', 'Calcula 2 + 2. Solución orientativa: 4.' );
+	check( false !== strpos( $html, 'Teoría' ) && false !== strpos( $html, 'Solución orientativa: 4.' ), 'Flat lesson lost its activity' );
+} );
+
 test_case( 'Cascade planning does not modify courses or metadata', function () {
 	$r = endpoint( array( 'Cap_IA_Cascade_Enricher', 'handle_plan' ), array( 'course_id' => 10, 'add_presentation' => 1, 'sequential' => 1 ) );
 	check( $r->success && 2 === count( $r->data['lessons'] ), 'Missing lessons' );
@@ -170,7 +201,7 @@ test_case( 'Cascade detects edits made after proposal generation', function () {
 	check( ! $r->success && 409 === $r->status && 'Edición reciente' === get_post( 20 )->post_content, 'Recent edit overwritten' );
 } );
 test_case( 'Cascade applies edited proposal, preserves original and logs completion', function () {
-	$token = generate_cascade()->data['proposal_token']; $p = proposal_fixture(); $p['actividad'] = 'Actividad editada por especialista';
+	$token = generate_cascade()->data['proposal_token']; $p = proposal_fixture(); $p['actividad'] = 'Actividad editada por especialista. Solución orientativa: respuesta revisada.';
 	$r = apply_cascade( $token, array( 'proposal' => $p ) );
 	check( $r->success && false !== strpos( get_post( 20 )->post_content, 'Actividad editada por especialista' ), 'Approved activity missing' );
 	check( 'Contenido original 20' === get_post_meta( 20, '_cap_ia_before_cascade', true )['content'], 'Original not preserved' );
