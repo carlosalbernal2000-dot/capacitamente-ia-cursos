@@ -1,6 +1,7 @@
-/* Keep the support chatbot out of the LearnPress classroom for every visitor. */
+/* Keep floating support widgets out of the LearnPress classroom for every visitor. */
 body.course-item-popup #chat-toggle,
-body.course-item-popup #chat-container {
+body.course-item-popup #chat-container,
+body.course-item-popup #whatsapp-toggle {
 	display: none !important;
 	visibility: hidden !important;
 	pointer-events: none !important;
