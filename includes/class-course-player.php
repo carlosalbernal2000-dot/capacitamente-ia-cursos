@@ -457,6 +457,14 @@ class Cap_IA_Course_Player {
 			return;
 		}
 
+		// Apply to every LearnPress classroom, including courses without AI/cascade settings.
+		wp_enqueue_style(
+			'cap-ia-course-chat-visibility',
+			CAP_IA_PLUGIN_URL . 'assets/css/course-chat-visibility.css',
+			array(),
+			CAP_IA_VERSION
+		);
+
 		$ctx       = self::detect_current_context();
 		$course_id = $ctx['course_id'];
 		if ( $course_id <= 0 ) {
